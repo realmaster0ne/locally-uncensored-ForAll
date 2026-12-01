@@ -5,11 +5,11 @@
 // (same path the model picker uses); when stopped, the next start picks the
 // values up automatically.
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Loader2, AlertTriangle, Check, Zap } from 'lucide-react'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { Hinweis } from '../ui/Hinweis'
-import { bundledEngineStatus, swapBundledModel, ENGINE_PORT } from '../../api/engine'
+import { bundledEngineStatus, swapBundledModel, listBundledModels, ENGINE_PORT, type BundledModel } from '../../api/engine'
 import { useBuiltinEngineStatus } from '../../hooks/useBuiltinEngineStatus'
 import { enginePortLine } from '../../lib/engine-port'
 import { engineOffloadLine } from '../../lib/engine-offload'
@@ -75,6 +75,17 @@ export function BuiltinEngineSettings() {
   // llama.cpp constraint: a quantized V-cache requires flash attention, the
   // server refuses to start otherwise. Say so instead of breaking silently.
   const vQuantNeedsFa = tuning.cacheTypeV !== 'f16' && tuning.flashAttn === 'off'
+
+  // Speculative decoding (fork addition): the draft picker lists the GGUFs the
+  // engine already knows, so no path has to be typed.
+  const specMode = tuning.specMode ?? 'off'
+  const [ggufs, setGgufs] = useState<BundledModel[]>([])
+  useEffect(() => {
+    if (specMode !== 'draft') return
+    let live = true
+    listBundledModels().then((m) => { if (live) setGgufs(m) }).catch(() => {})
+    return () => { live = false }
+  }, [specMode])
 
   const running = !!status?.running && !!status.model_path
   const loadedModel = modelNameFromPath(status?.model_path ?? null)
@@ -232,6 +243,59 @@ export function BuiltinEngineSettings() {
           A quantized V cache requires flash attention. With it off the engine refuses to start, so switch flash attention to auto or on.
         </Hinweis>
       )}
+
+      {/* Speculative decoding (fork addition) */}
+      <div className="flex items-center justify-between">
+        <span className="text-[0.7rem] text-gray-700 dark:text-gray-400" title="Guess several tokens ahead and let the main model check them in one pass. Same output, often faster.">Speculative decoding</span>
+        <div className="flex gap-1 p-0.5 rounded-lg bg-gray-100 dark:bg-white/5">
+          {(['off', 'ngram', 'draft'] as const).map((v) => (
+            <button
+              key={v}
+              onClick={() => patch({ specMode: v })}
+              className={`px-2 py-1 rounded text-[0.65rem] transition-colors ${
+                specMode === v
+                  ? 'bg-gray-200 dark:bg-white/10 text-gray-900 dark:text-white'
+                  : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
+              }`}
+            >
+              {v}
+            </button>
+          ))}
+        </div>
+      </div>
+      {specMode === 'draft' && (
+        <>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[0.7rem] text-gray-700 dark:text-gray-400">Draft model</span>
+            <select
+              value={tuning.draftModel ?? ''}
+              onChange={(e) => patch({ draftModel: e.target.value })}
+              className={`${selectCls} max-w-[60%] truncate`}
+              aria-label="Draft model"
+            >
+              <option value="">Choose a small model…</option>
+              {ggufs.filter((m) => m.path !== status?.model_path).map((m) => (
+                <option key={m.path} value={m.path}>{m.name}</option>
+              ))}
+            </select>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-[0.7rem] text-gray-700 dark:text-gray-400" title="How many tokens the draft guesses per step. 0 = llama.cpp's default.">Draft tokens per step</span>
+            <input
+              type="number"
+              value={tuning.draftMax ?? 0}
+              onChange={(e) => { const n = parseInt(e.target.value); patch({ draftMax: Number.isNaN(n) ? 0 : Math.min(64, Math.max(0, n)) }) }}
+              min={0}
+              max={64}
+              placeholder="0"
+              className={numberInputCls}
+            />
+          </div>
+        </>
+      )}
+      <div className="text-[0.6rem] text-gray-500 leading-relaxed">
+        ngram needs nothing extra and speeds up answers that repeat earlier text, such as code edits. draft uses a small model from the same family as the main one (for example a 0.5B or 1B next to a 14B or 32B) and is usually 1.5 to 2.5 times faster; it costs a little extra memory. The answers stay the same either way.
+      </div>
 
       {/* Threads */}
       <div className="flex items-center justify-between">

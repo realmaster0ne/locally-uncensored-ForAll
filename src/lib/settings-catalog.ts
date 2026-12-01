@@ -311,6 +311,8 @@ export const CATALOG: readonly CatalogEntry[] = [
   e('builtinEngine.flashAttn', 'Flash attention (LU Engine)', 'backends', 'Applies on the next engine start.', oneOf(['auto', 'on', 'off'])),
   e('builtinEngine.cacheTypeK', 'KV cache K (LU Engine)', 'backends', 'K cache type, f16 = unquantized.', oneOf(['f16', 'bf16', 'q8_0', 'q4_0'])),
   e('builtinEngine.cacheTypeV', 'KV cache V (LU Engine)', 'backends', 'V cache type; quantized needs flash attention.', oneOf(['f16', 'bf16', 'q8_0', 'q4_0'])),
+  e('builtinEngine.specMode', 'Speculative decoding (LU Engine)', 'backends', 'off, ngram (no extra model) or draft (a small model of the same family). Applies on the next engine start.', oneOf(['off', 'ngram', 'draft'])),
+  e('builtinEngine.draftMax', 'Draft tokens per step (LU Engine)', 'backends', 'Most tokens the draft model proposes per step, 0 = default.', int(0, 64)),
   e('exclusiveVramMode', 'Free VRAM for images', 'backends', 'Unload the chat model while an image or video renders.', oneOf(['auto', 'always', 'never'])),
   e('freeAfterRender', 'Free memory after a render', 'backends', 'Unload the image and video models from VRAM and RAM: idle = after 5 minutes without a new render, now = right after, keep = never.', oneOf(['idle', 'now', 'keep'])),
   e('comfyGpuMode', 'ComfyUI device', 'backends', 'Run ComfyUI on the GPU or the CPU.', oneOf(['auto', 'cpu', 'gpu'])),
@@ -495,6 +497,8 @@ export const HIDDEN_KEYS: readonly string[] = [
   'onboardingDone', 'localEffortChosen', 'userAvatarDataUrl', 'extraModelIds', 'contextWindowByModel',
   'cloudSendWindowByModel', 'preferredImageModel', 'preferredVideoT2VModel', 'preferredVideoI2VModel',
   'builtinEngine.mlock', 'builtinEngine.noMmap', 'builtinEngine.ctxChosen',
+  // A file path: picked in the engine panel from the listed models only.
+  'builtinEngine.draftModel',
   // Multi-GPU selection lives with its own detection UI, the architect model
   // with the model picker; not offered in v1.
   'gpuVendor', 'gpuIndices', 'gpuRoles', 'codexArchitectModel',
@@ -559,6 +563,7 @@ const AREA_BY_KEY: Record<string, SettingsArea> = {
   searchProvider: 'search', searchUserAgent: 'search',
   engineIdleUnloadMinutes: 'engine', 'builtinEngine.gpuLayers': 'engine', 'builtinEngine.threads': 'engine',
   'builtinEngine.flashAttn': 'engine', 'builtinEngine.cacheTypeK': 'engine', 'builtinEngine.cacheTypeV': 'engine',
+  'builtinEngine.specMode': 'engine', 'builtinEngine.draftMax': 'engine',
   exclusiveVramMode: 'comfyui', freeAfterRender: 'comfyui', comfyGpuMode: 'gpu', downloadLimitMBps: 'downloads',
   codexRepoMapEnabled: 'code', codexRepoMapLimit: 'code', codexReviewMode: 'code', codexArchitectMode: 'code',
   codexDefaultMode: 'code', codexConfirmShell: 'code', codexCloudConfirmOptIn: 'code', codexAutoApply: 'code',

@@ -147,7 +147,7 @@ describe('the exceptions', () => {
 
   it('stay few', () => {
     // A new exception is a decision. This number moves with it.
-    expect(ALLOWED).toHaveLength(14)
+    expect(ALLOWED).toHaveLength(15) // +1 fork: cloud API presets in the Add Provider list
     expect(HELD).toHaveLength(1)
   })
 })

@@ -1,0 +1,7 @@
+airllm>=2.11
+transformers
+accelerate
+safetensors
+optimum
+bitsandbytes; platform_system != "Darwin"
+mlx; platform_system == "Darwin"

@@ -126,6 +126,10 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   // OpenAI compatible API is served on port 10100 under /inference/v1, on
   // 127.0.0.1 only unless Network access is on, no key needed locally.
   { id: 'magnitude', name: 'Magnitude', providerId: 'openai', baseUrl: 'http://127.0.0.1:10100/inference/v1', isLocal: true },
+  // Fork addition: AirLLM (lyogavin/airllm) behind the small OpenAI-compatible
+  // bridge in airllm-server/. Runs models far bigger than the card by loading
+  // one layer at a time: slow, but it fits what nothing else can.
+  { id: 'airllm', name: 'AirLLM (layer streaming)', providerId: 'openai', baseUrl: 'http://127.0.0.1:8150/v1', isLocal: true },
 
   // ── Cloud providers (API key required) ───────────────────
   { id: 'openrouter', name: 'OpenRouter', providerId: 'openai', baseUrl: 'https://openrouter.ai/api/v1', isLocal: false, placeholder: 'sk-or-...' },
