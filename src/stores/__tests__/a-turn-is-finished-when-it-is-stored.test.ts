@@ -365,6 +365,8 @@ describe('the turn end starts the write before it starts anything else', () => {
     // App "nicht mehr am Generieren" meldet.
     expect(TURN_ENDS.map((b) => b.name)).toEqual([
       'useChat/runGroupRound',
+      // Fork addition: the Swarm round ends its turn through the same contract.
+      'useChat/runSwarmRound',
       'useChat/sendMessage',
       'useChat/sendMessage',
       'useCodex/runInstruction',

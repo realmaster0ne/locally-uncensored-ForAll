@@ -1,3 +1,4 @@
+import { clampAgents, isSwarmMission, SWARM_MAX_AGENTS, type SwarmConfig } from '../lib/swarm/swarm'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { v4 as uuid } from 'uuid'
@@ -267,6 +268,8 @@ interface ChatState {
   /** Group chat (GH #200): who sits out the next round. An empty list takes
    *  the pick away. */
   setGroupSitOut: (id: string, models: string[]) => void
+  /** Swarm (fork addition): turn it on with a config, off with null. */
+  setSwarm: (id: string, swarm: SwarmConfig | null) => void
   /** Write the model the open chat is actually running on.
    *
    *  Befund 4 of the abnahme counter-check (2026-08-29): switching the model
@@ -714,6 +717,21 @@ export const useChatStore = create<ChatState>()(
           }),
         })),
 
+      setSwarm: (id, swarm) =>
+        set((state) => ({
+          conversations: state.conversations.map((c) => {
+            if (c.id !== id) return c
+            const next = { ...c }
+            if (swarm) {
+              next.swarm = {
+                models: swarm.models.filter((m) => typeof m === 'string' && m).slice(0, SWARM_MAX_AGENTS),
+                agents: clampAgents(swarm.agents),
+                mission: isSwarmMission(swarm.mission) ? swarm.mission : 'general',
+              }
+            } else delete next.swarm
+            return next
+          }),
+        })),
       setGroupModels: (id, models) =>
         set((state) => ({
           conversations: state.conversations.map((c) => {

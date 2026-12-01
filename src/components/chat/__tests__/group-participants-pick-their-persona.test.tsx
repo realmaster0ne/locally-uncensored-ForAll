@@ -52,9 +52,11 @@ function openGroupMenu() {
 
 describe('the group menu', () => {
   it('a model that is not in the group has no persona control', () => {
+    // Fork: the group row only shows for a chat that already is a group.
+    useChatStore.getState().setGroupModels(convId, [A, B])
     openGroupMenu()
     expect(screen.getAllByTestId('group-participant')).toHaveLength(3)
-    expect(screen.queryAllByTestId('group-persona-trigger')).toHaveLength(0)
+    expect(within(participant(C)).queryByTestId('group-persona-trigger')).toBeNull()
   })
 
   it('a participant gets one, and it starts on the chat persona', () => {

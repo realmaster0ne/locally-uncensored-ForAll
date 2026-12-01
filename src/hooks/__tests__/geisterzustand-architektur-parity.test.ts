@@ -90,7 +90,9 @@ describe('Chat (Einzelmodell + Gruppenrunde): isGenerating haengt jetzt auch an 
     // `ragState.loadChunksFromDB`-Aufruf), ebenfalls ein No-op im Normalfall.
     // Seitdem sind es fuenf statt vier Fundstellen.
     const treffer = useChatSrc.split('setIsGenerating(activeChatRuns.size > 0)').length - 1
-    expect(treffer).toBe(5)
+    // Fork addition: runSwarmRound carries the same inner and outer finally,
+    // like runGroupRound. Seven.
+    expect(treffer).toBe(7)
   })
 
   it('generationStore.aborters bleibt der Massstab fuer die STORE-eigene Fahne (review-lanes.md Punkt 1) - der Fix aendert daran nichts', () => {
