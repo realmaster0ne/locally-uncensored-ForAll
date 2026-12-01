@@ -135,6 +135,25 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   { id: 'mistral', name: 'Mistral', providerId: 'openai', baseUrl: 'https://api.mistral.ai/v1', isLocal: false, placeholder: 'sk-...' },
   { id: 'minimax', name: 'MiniMax', providerId: 'openai', baseUrl: 'https://api.minimax.io/v1', isLocal: false, placeholder: 'API key' },
   { id: 'openai', name: 'OpenAI', providerId: 'openai', baseUrl: 'https://api.openai.com/v1', isLocal: false, placeholder: 'sk-...' },
+  // More OpenAI-compatible clouds. Each one lists its models at <baseUrl>/models
+  // and takes a Bearer key, so the existing openai client serves them as is.
+  { id: 'gemini', name: 'Google Gemini', providerId: 'openai', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', isLocal: false, placeholder: 'AIza...' },
+  { id: 'xai', name: 'xAI (Grok)', providerId: 'openai', baseUrl: 'https://api.x.ai/v1', isLocal: false, placeholder: 'xai-...' },
+  { id: 'fireworks', name: 'Fireworks AI', providerId: 'openai', baseUrl: 'https://api.fireworks.ai/inference/v1', isLocal: false, placeholder: 'fw_...' },
+  { id: 'cerebras', name: 'Cerebras', providerId: 'openai', baseUrl: 'https://api.cerebras.ai/v1', isLocal: false, placeholder: 'csk-...' },
+  { id: 'sambanova', name: 'SambaNova', providerId: 'openai', baseUrl: 'https://api.sambanova.ai/v1', isLocal: false, placeholder: 'API key' },
+  { id: 'deepinfra', name: 'DeepInfra', providerId: 'openai', baseUrl: 'https://api.deepinfra.com/v1/openai', isLocal: false, placeholder: 'API key' },
+  { id: 'hyperbolic', name: 'Hyperbolic', providerId: 'openai', baseUrl: 'https://api.hyperbolic.xyz/v1', isLocal: false, placeholder: 'API key' },
+  { id: 'novita', name: 'Novita AI', providerId: 'openai', baseUrl: 'https://api.novita.ai/v3/openai', isLocal: false, placeholder: 'sk_...' },
+  { id: 'nebius', name: 'Nebius AI Studio', providerId: 'openai', baseUrl: 'https://api.studio.nebius.com/v1', isLocal: false, placeholder: 'API key' },
+  { id: 'featherless', name: 'Featherless', providerId: 'openai', baseUrl: 'https://api.featherless.ai/v1', isLocal: false, placeholder: 'rc_...' },
+  { id: 'chutes', name: 'Chutes', providerId: 'openai', baseUrl: 'https://llm.chutes.ai/v1', isLocal: false, placeholder: 'cpk_...' },
+  { id: 'venice', name: 'Venice AI', providerId: 'openai', baseUrl: 'https://api.venice.ai/api/v1', isLocal: false, placeholder: 'API key' },
+  { id: 'nvidia', name: 'NVIDIA NIM', providerId: 'openai', baseUrl: 'https://integrate.api.nvidia.com/v1', isLocal: false, placeholder: 'nvapi-...' },
+  { id: 'huggingface', name: 'Hugging Face', providerId: 'openai', baseUrl: 'https://router.huggingface.co/v1', isLocal: false, placeholder: 'hf_...' },
+  { id: 'moonshot', name: 'Moonshot (Kimi)', providerId: 'openai', baseUrl: 'https://api.moonshot.ai/v1', isLocal: false, placeholder: 'sk-...' },
+  { id: 'dashscope', name: 'Alibaba Qwen (DashScope)', providerId: 'openai', baseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1', isLocal: false, placeholder: 'sk-...' },
+  { id: 'lambda', name: 'Lambda', providerId: 'openai', baseUrl: 'https://api.lambda.ai/v1', isLocal: false, placeholder: 'secret_...' },
   { id: 'custom-openai', name: 'Custom (OpenAI-compat)', providerId: 'openai', baseUrl: '', isLocal: false },
 
   // Anthropic (own API format)
