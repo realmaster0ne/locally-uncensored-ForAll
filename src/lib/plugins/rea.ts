@@ -101,6 +101,24 @@ export function reaGhidraLine(g: ReaGhidra | null | undefined): string | null {
   return `${which}, decompiler ready.${versionNote}`
 }
 
+/** Fork addition: what LU found of Hopper (commands/plugin_rea.rs). LU never
+ *  ships Hopper, a paid program; the row links its download page instead. */
+export interface ReaHopper {
+  supported: boolean
+  found: boolean
+  at?: string
+}
+
+export const HOPPER_DOWNLOAD_URL = 'https://www.hopperapp.com/download.html'
+
+/** The line about Hopper under the REA row, or null when nothing to say. */
+export function reaHopperLine(h: ReaHopper | null | undefined): string | null {
+  if (!h) return null
+  if (!h.supported) return 'Hopper is not available for Windows; REA uses Ghidra and its other tools here.'
+  if (h.found) return `Hopper found${h.at ? ` at ${h.at}` : ''}.`
+  return 'Hopper not found. It is optional, paid software (there is a free demo); REA uses it where it is installed.'
+}
+
 /** The answer of `plugin_rea_status` / `plugin_rea_fetch`. */
 export interface ReaStatus {
   version: string
@@ -114,6 +132,8 @@ export interface ReaStatus {
   nodeOk: boolean
   nodeRange: string
   /** Since 3.0.9; missing from an older Rust side. */
+  /** Fork addition: Hopper, see ReaHopper. */
+  hopper?: ReaHopper | null
   ghidra?: ReaGhidra | null
 }
 

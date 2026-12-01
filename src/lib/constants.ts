@@ -31,7 +31,8 @@ export const DEFAULT_SETTINGS: Settings = {
   // GH #202: Enter sends, as it always did, until the user picks "new line".
   enterKey: 'send',
   // REA plugin (3.0.7): a local MCP server, off until the user turns it on.
-  reaPluginEnabled: false,
+  // Fork: REA is on from the first start; its package downloads on its own.
+  reaPluginEnabled: true,
   neuronsPluginEnabled: false,
   // Reasoning effort (2.6.8). 'high' is not a taste, it is the rung this
   // client has always sent for thinking ON. Any other default would move every
@@ -137,6 +138,10 @@ export const DEFAULT_SETTINGS: Settings = {
     gpuLayers: -1,
     mlock: false,
     noMmap: false,
+    // Fork: speculative decoding, off until chosen.
+    specMode: 'off',
+    draftModel: '',
+    draftMax: 0,
   },
   // Bug BB v2.5.0 — GPU picker. "auto" + empty indices = no env-var,
   // runtime picks default. User sets these via Settings → Hardware.

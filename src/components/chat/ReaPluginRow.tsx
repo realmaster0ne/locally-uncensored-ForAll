@@ -6,7 +6,8 @@
 import { Microscope } from 'lucide-react'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useReaRuntime } from '../../lib/plugins/rea-runtime'
-import { REA_PLUGIN, REA_TOOLS_NOTE, reaGhidraLine } from '../../lib/plugins/rea'
+import { REA_PLUGIN, REA_TOOLS_NOTE, reaGhidraLine, reaHopperLine, HOPPER_DOWNLOAD_URL } from '../../lib/plugins/rea'
+import { openExternal } from '../../api/backend'
 import { HINWEIS_TEXT } from '../../lib/hinweis'
 import { PluginRow } from './PluginRow'
 
@@ -24,10 +25,11 @@ export function reaPhaseLine(phase: string, tools: number, error: string | null)
 export function ReaPluginRow() {
   const enabled = useSettingsStore((s) => s.settings.reaPluginEnabled === true)
   const updateSettings = useSettingsStore((s) => s.updateSettings)
-  const { phase, tools, error, ghidra } = useReaRuntime()
+  const { phase, tools, error, ghidra, hopper } = useReaRuntime()
   const line = enabled ? reaPhaseLine(phase, tools, error) : null
   // Only once REA runs: before that the row has its own step to tell.
   const ghidraLine = enabled && phase === 'on' ? reaGhidraLine(ghidra) : null
+  const hopperLine = enabled && phase === 'on' ? reaHopperLine(hopper) : null
   return (
     <PluginRow
       testId="plugins-rea"
@@ -41,7 +43,7 @@ export function ReaPluginRow() {
       switchTestId="plugins-rea-switch"
       switchTitle={enabled ? 'Stop REA' : `${REA_PLUGIN.title}: tools for Agent and Code that take apart apps and files (${REA_PLUGIN.license})`}
     >
-      {line || ghidraLine ? (
+      {line || ghidraLine || hopperLine ? (
         <>
           {line && (
             <div
@@ -57,6 +59,24 @@ export function ReaPluginRow() {
               className={`${line ? 'pt-1.5 ' : ''}t-micro leading-snug break-words ${ghidra?.needsNatives ? HINWEIS_TEXT.fehler : HINWEIS_TEXT.ruhig}`}
             >
               {ghidraLine}
+            </div>
+          )}
+          {hopperLine && (
+            <div data-testid="plugins-rea-hopper" className={`pt-1.5 t-micro leading-snug break-words ${HINWEIS_TEXT.ruhig}`}>
+              {hopperLine}
+              {hopper?.supported && !hopper.found && (
+                <>
+                  {' '}
+                  <button
+                    type="button"
+                    data-testid="plugins-rea-hopper-get"
+                    onClick={() => { void openExternal(HOPPER_DOWNLOAD_URL) }}
+                    className="underline underline-offset-2 hover:text-gray-300"
+                  >
+                    Get Hopper
+                  </button>
+                </>
+              )}
             </div>
           )}
         </>

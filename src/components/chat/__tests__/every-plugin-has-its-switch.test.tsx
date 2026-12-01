@@ -42,7 +42,8 @@ let convId = ''
 beforeEach(() => {
   localStorage.clear()
   useNeuronsHint.setState({ menuOpened: false, neuronsOnce: false })
-  useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, appMode: 'local' }, personas: [...BUILT_IN_PERSONAS] })
+  // Fork: REA is on by default now; this suite starts from everything off.
+  useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, appMode: 'local', reaPluginEnabled: false }, personas: [...BUILT_IN_PERSONAS] })
   useModelStore.setState({ models: [textModel('walt'), textModel('baron')], activeModel: 'walt' })
   useChatStore.setState({ conversations: [], activeConversationId: null })
   convId = useChatStore.getState().createConversation('walt', '')

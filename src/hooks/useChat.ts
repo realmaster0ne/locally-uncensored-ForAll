@@ -907,8 +907,8 @@ export function useChat() {
         useGenerationStore.getState().registerAborter(convId, myAborter)
         setIsGenerating(true)
         useGenerationStore.getState().setGenerating(convId, true)
+        const frames = frameFlush()
         try {
-          const frames = frameFlush()
           await runSwarm({
             goal: userFields.content,
             context,
@@ -925,7 +925,9 @@ export function useChat() {
             }),
           })
           frames.close()
-        } catch (e) {
+        } catch (err) {
+          frames.close()
+          const e = err
           useChatStore.getState().updateMessageContent(convId, replyId, `🛰️ **Swarm** · failed: ${e instanceof Error ? e.message : String(e)}`)
         } finally {
           const stillOwnsSlot = useGenerationStore.getState().aborters[convId] === myAborter

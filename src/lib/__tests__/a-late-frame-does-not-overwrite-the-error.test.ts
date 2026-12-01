@@ -66,9 +66,11 @@ describe('every place that streams into a bubble closes the frame before its own
   it('the chat, both paths', () => {
     const chat = src('useChat.ts')
     expect(chat).not.toMatch(/requestAnimationFrame\(/)
-    expect(chat.match(/frames\.schedule\(/g)).toHaveLength(2)
+    // Fork: the Swarm round is the third writer (progress frames), with the
+    // same close-before-own-write on its error path.
+    expect(chat.match(/frames\.schedule\(/g)).toHaveLength(3)
     expect(chat.match(/if \(chunk\.done\) \{\s+frames\.close\(\)/g)).toHaveLength(2)
-    expect(chat.match(/\} catch \(err\) \{\s+frames\.close\(\)/g)).toHaveLength(2)
+    expect(chat.match(/\} catch \(err\) \{\s+frames\.close\(\)/g)).toHaveLength(3)
     // After the loop, before the empty-answer lines.
     expect(chat).toMatch(/frames\.close\(\)\s+\/\/ Thought-only completion/)
     expect(chat).toMatch(/frames\.close\(\)\s+if \(!abort\.signal\.aborted && !contentAcc\.trim\(\)\)/)

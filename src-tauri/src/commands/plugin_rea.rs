@@ -446,13 +446,76 @@ fn ghidra_status(path: Option<&str>) -> Value {
     ghidra_status_in(find_ghidra(env_dir.as_deref(), path, &ghidra_search_dirs(&home)), ghidra_native_dir())
 }
 
+/// Where Hopper (hopperapp.com, a paid disassembler REA can use) lands when
+/// its own installer puts it on this machine. Fork addition: LU never ships or
+/// fetches Hopper itself; the REA row offers its download page instead.
+fn hopper_candidates(home: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    if cfg!(target_os = "macos") {
+        for root in [PathBuf::from("/Applications"), home.join("Applications")] {
+            out.push(root.join("Hopper Disassembler v4.app"));
+            out.push(root.join("Hopper Disassembler v5.app"));
+            out.push(root.join("Hopper Disassembler.app"));
+        }
+    } else if cfg!(target_os = "linux") {
+        for v in ["hopper-v4", "hopper-v5", "hopper"] {
+            out.push(PathBuf::from("/opt").join(v).join("bin").join("Hopper"));
+        }
+    }
+    out
+}
+
+/// What LU found of Hopper: `{supported, found, at}`. Windows has no Hopper.
+pub fn hopper_status_in(supported: bool, candidates: &[PathBuf], path: Option<&str>) -> Value {
+    if !supported {
+        return json!({ "supported": false, "found": false });
+    }
+    let on_path = path.and_then(|p| {
+        std::env::split_paths(p).find_map(|dir| {
+            ["hopper", "Hopper"].iter().map(|n| dir.join(n)).find(|f| f.is_file())
+        })
+    });
+    let at = candidates.iter().find(|c| c.exists()).cloned().or(on_path);
+    match at {
+        Some(p) => json!({ "supported": true, "found": true, "at": p.to_string_lossy() }),
+        None => json!({ "supported": true, "found": false }),
+    }
+}
+
+fn hopper_status(path: Option<&str>) -> Value {
+    let supported = cfg!(any(target_os = "macos", target_os = "linux"));
+    hopper_status_in(supported, &hopper_candidates(&crate::os_paths::home()), path)
+}
+
+#[cfg(test)]
+mod hopper_tests {
+    use super::*;
+
+    #[test]
+    fn hopper_is_found_where_its_installer_puts_it_and_never_on_windows() {
+        assert_eq!(hopper_status_in(false, &[], None)["supported"], false);
+        let dir = std::env::temp_dir().join(format!("lu-hopper-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let none = hopper_status_in(true, &[dir.join("missing.app")], Some(""));
+        assert_eq!(none["found"], false);
+        let app = dir.join("Hopper Disassembler v4.app");
+        std::fs::create_dir_all(&app).unwrap();
+        let found = hopper_status_in(true, &[app.clone()], None);
+        assert_eq!(found["found"], true);
+        assert_eq!(found["at"], app.to_string_lossy().as_ref());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 #[tauri::command]
 pub async fn plugin_rea_status() -> Result<Value, String> {
     tokio::task::spawn_blocking(|| {
         let (path, node) = path_and_node(child_path(), &crate::os_paths::home());
         let ghidra = ghidra_status(path.as_deref().or(std::env::var("PATH").ok().as_deref()));
+        let hopper = hopper_status(path.as_deref().or(std::env::var("PATH").ok().as_deref()));
         let mut status = status_in(&plugin_dir(&crate::os_paths::data_dir()), path, node);
         status["ghidra"] = ghidra;
+        status["hopper"] = hopper;
         status
     })
     .await

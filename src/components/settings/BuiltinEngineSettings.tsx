@@ -275,7 +275,7 @@ export function BuiltinEngineSettings() {
             >
               <option value="">Choose a small model…</option>
               {ggufs.filter((m) => m.path !== status?.model_path).map((m) => (
-                <option key={m.path} value={m.path}>{m.name}</option>
+                <option key={m.path} value={m.path}>{modelNameFromPath(m.path)}</option>
               ))}
             </select>
           </div>
