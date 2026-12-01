@@ -103,6 +103,11 @@ async function treeForThisWindow(): Promise<ReactNode> {
     const { seedReaSkills } = await import('./lib/plugins/rea-skills')
     seedReaSkills()
   } catch { /* skills are optional */ }
+  // Fork addition: dated memory backups while the app runs.
+  try {
+    const { startMemorySnapshots } = await import('./lib/memory-snapshots')
+    startMemorySnapshots()
+  } catch { /* backups are best-effort */ }
   return <App />
 }
 
