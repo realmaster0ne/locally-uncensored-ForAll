@@ -98,11 +98,12 @@ export function PermissionSettings() {
     <div className="space-y-2">
       {/* Fork addition: one switch for the whole ladder (lib/permission-profiles). */}
       <div className="mb-3 space-y-1.5" data-testid="permission-profile">
-        <div className="flex gap-1 p-0.5 rounded-lg bg-gray-100 dark:bg-white/5" role="group" aria-label="Permission level">
+        <div className="flex gap-1 p-0.5 rounded-lg bg-gray-100 dark:bg-white/5" role="radiogroup" aria-label="Permission level">
           {PERMISSION_PROFILES.map((p) => (
             <button
               key={p.id}
-              aria-pressed={profile === p.id}
+              role="radio"
+              aria-checked={profile === p.id}
               data-testid={`permission-profile-${p.id}`}
               onClick={() => applyProfile(p.id, {
                 setGlobalPermission,

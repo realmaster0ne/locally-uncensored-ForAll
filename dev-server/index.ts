@@ -11,6 +11,7 @@ import {
 import { registerProxyRoutes } from './proxy-routes'
 import { registerRemoteStubs } from './remote-stubs'
 import { registerMlxMediaStubs } from './mlx-media-stubs'
+import { registerMemorySnapshotStubs } from './memory-snapshot-stubs'
 import { registerVoiceLoopStubs } from './voice-loop-stubs'
 import { registerComputerStubs } from './computer-stubs'
 import { registerDownloadRoutes } from './downloads'
@@ -120,6 +121,7 @@ export function devServerPlugin({ port }: DevServerOptions): Plugin {
       registerProxyRoutes(routes)
       registerRemoteStubs(routes)
       registerMlxMediaStubs(routes)
+      registerMemorySnapshotStubs(routes)
       registerVoiceLoopStubs(routes)
       registerComputerStubs(routes)
       registerComfyControlRoutes(routes, comfy)

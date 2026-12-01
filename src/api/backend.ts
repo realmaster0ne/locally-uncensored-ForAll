@@ -751,6 +751,11 @@ export async function backendCall<T = unknown>(
     ollama_search: { path: "/ollama-search" },
     fetch_external: { path: "/local-api/proxy-download" },
     fetch_external_bytes: { path: "/local-api/proxy-download" },
+    // Memory backups (fork addition): desktop only, 501 in the dev server
+    // (dev-server/memory-snapshot-stubs.ts).
+    memory_snapshot_write: { path: "/local-api/memory-snapshot-write", method: "POST" },
+    memory_snapshot_list: { path: "/local-api/memory-snapshot-list" },
+    memory_snapshot_read: { path: "/local-api/memory-snapshot-read", method: "POST" },
     // Remote Access
     start_remote_server: { path: "/local-api/start-remote-server", method: "POST" },
     stop_remote_server: { path: "/local-api/stop-remote-server", method: "POST" },

@@ -71,6 +71,7 @@ import { useNeuronFollowsPersona } from '../../hooks/useNeuronFollowsPersona'
 import { startGalleryStore } from '../../lib/gallery-persist-wiring'
 import { useNeuronPluginSync } from '../../hooks/useNeuronPlugin'
 import { NeuronWindowHost } from '../neuron/NeuronWindowHost'
+import { NebulaDeck } from '../deck/NebulaDeck'
 
 // Aus der Komponente herausgezogen: `new Set(STORE_KEYS)` entstand bei jedem
 // Render neu und war damit die instabile Referenz, wegen der der Restore-Effekt
@@ -1258,6 +1259,8 @@ export function AppShell() {
       {/* Computer control: its status bar and its two questions. Asked from
           the agent chat and from Voice alike, so it lives here. */}
       <ComputerControlHost />
+      {/* Nebula Deck (fork addition): the switchable touch desktop. */}
+      <NebulaDeck />
     </div>
   )
 }

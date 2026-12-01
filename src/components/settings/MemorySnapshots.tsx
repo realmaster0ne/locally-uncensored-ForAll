@@ -68,7 +68,7 @@ export function MemorySnapshots() {
             return (
               <div key={r.name} className="flex items-center justify-between gap-2 px-1.5 py-0.5 rounded hover:bg-white/[0.03]">
                 <span className="text-[0.6rem] text-gray-400 font-mono">
-                  {at ? at.toLocaleString() : r.name} · {Math.max(1, Math.round(r.bytes / 1024))} KB
+                  {at ? at.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : r.name} · {Math.max(1, Math.round(r.bytes / 1024))} KB
                 </span>
                 <button
                   onClick={() => { void restore(r.name) }}
