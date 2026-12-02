@@ -3,7 +3,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { act, cleanup, render } from '@testing-library/react'
 import { cosmicTitle, titleFontPx } from '../cosmic-title'
 import { COSMIC_CSS } from '../cosmic-css'
-import { CosmicBackdrop } from '../CosmicBackdrop'
+import { CosmicBackdrop, nextFrameWait } from '../CosmicBackdrop'
+import { DECK_CSS } from '../../../deck/holodeck-css'
 import { COSMIC_KEY, useDeckStore } from '../../../stores/deckStore'
 import { useUIStore } from '../../../stores/uiStore'
 import { orbitSvg } from '../../../deck/cosmic-sky'
@@ -94,6 +95,31 @@ describe('cosmic backdrop', () => {
   it('draws the same orbit as the deck', () => {
     expect(orbitSvg()).toContain('hd-core')
     expect(orbitSvg().match(/<line /g)).toHaveLength(24)
+  })
+
+  it('turns the page orbit as boxes, so the page can rest between repaints', () => {
+    document.documentElement.classList.add('dark')
+    useDeckStore.setState({ cosmic: true })
+    const view = render(<CosmicBackdrop />)
+    const orbit = view.getByTestId('cosmic-backdrop').querySelector('.lu-cosmic-orbit') as HTMLElement
+    expect(orbit.querySelectorAll('.lu-cosmic-ring')).toHaveLength(4)
+    expect(orbit.querySelectorAll('.lu-cosmic-ring.is-fast, .lu-cosmic-ring.is-rev, .lu-cosmic-ring.is-slow')).toHaveLength(3)
+    // nothing inside an SVG is animated: that is what kept the page working
+    expect(orbit.querySelector('[class*="hd-spin"], .hd-breathe')).toBeNull()
+  })
+
+  it('turns the rings at the speeds of the deck orb', () => {
+    const speed = (css: string, sel: string) => new RegExp(`${sel.replace(/[.]/g, '\\.')}\\s*\\{\\s*animation:\\s*([^;}]+)`).exec(css)?.[1].trim()
+    expect(speed(COSMIC_CSS, '.lu-cosmic-ring.is-fast')).toBe(speed(DECK_CSS, '.hd-spin'))
+    expect(speed(COSMIC_CSS, '.lu-cosmic-ring.is-rev')).toBe(speed(DECK_CSS, '.hd-spin-rev'))
+    expect(speed(COSMIC_CSS, '.lu-cosmic-ring.is-slow')).toBe(speed(DECK_CSS, '.hd-spin-slow'))
+    expect(speed(COSMIC_CSS, '.lu-cosmic-ring.is-fast')).toBe('hd-spin 6s linear infinite')
+  })
+
+  it('asks for the next frame just before a repaint is due, never in the past', () => {
+    expect(nextFrameWait(1000, 1005)).toBe(25)
+    expect(nextFrameWait(1000, 1030)).toBe(0)
+    expect(nextFrameWait(1000, 5000)).toBe(0)
   })
 })
 

@@ -8,7 +8,7 @@
 // about 30 frames a second with a capped pixel ratio: it sits behind work.
 
 import { useEffect, useRef } from 'react'
-import { createCosmicSky, orbitSvg } from '../../deck/cosmic-sky'
+import { createCosmicSky, orbitRings } from '../../deck/cosmic-sky'
 import { DECK_CSS } from '../../deck/holodeck-css'
 import { useDeckStore } from '../../stores/deckStore'
 import { useUIStore } from '../../stores/uiStore'
@@ -18,11 +18,22 @@ import { cosmicTitle, titleFontPx } from './cosmic-title'
 import { useCosmicActive } from './use-cosmic'
 
 const FRAME_MS = 33
+/** How long before a repaint is due the next frame is asked for: a little
+ *  early, so the frame that is due is the one that answers. */
+const FRAME_EARLY_MS = 3
+/** While the sky is covered or hidden: how often to look whether it is back. */
+const RESTING_LOOK_MS = 250
 const ORBIT_PX = 220
 const ORBIT_EVERY_MS = 250
 const ON_CLASS = 'lu-cosmic-on'
 // Static markup built by our own code, never from data.
-const ORBIT_HTML = { __html: orbitSvg() }
+const ORBIT_HTML = { __html: orbitRings() }
+
+/** How long to wait before asking for the frame of the next repaint: until
+ *  just before it is due, never a negative time. */
+export function nextFrameWait(lastPaint: number, now: number): number {
+  return Math.max(0, lastPaint + FRAME_MS - FRAME_EARLY_MS - now)
+}
 
 export function CosmicBackdrop() {
   const active = useCosmicActive()
@@ -46,7 +57,9 @@ function CosmicSurface() {
   const comparing = useCompareStore((s) => s.isComparing)
   const title = cosmicTitle(view, comparing)
   const paused = useRef(deckOpen)
-  useEffect(() => { paused.current = deckOpen }, [deckOpen])
+  // Set by the paint loop below: start painting again now.
+  const wake = useRef<() => void>(() => {})
+  useEffect(() => { paused.current = deckOpen; if (!deckOpen) wake.current() }, [deckOpen])
   // Pages full of text and controls get a softer orbit, so it never fights them.
   const dense = view === 'settings' || view === 'models' || view === 'neuron'
 
@@ -99,25 +112,46 @@ function CosmicSurface() {
     }
 
     let raf = 0
-    let last = 0
+    let timer = 0
+    let last = -Infinity
     const paint = (t: number) => { sky.draw(t, pointer) }
     // The orbit only moves when the layout does: a quarter second is enough,
     // and keeps selector walks and layout reads out of every frame.
     placeOrbit()
     const placer = window.setInterval(() => { if (!paused.current && !document.hidden) placeOrbit() }, ORBIT_EVERY_MS)
+    // One frame asked for per repaint. Asking for every frame of the screen
+    // and returning early from most of them woke the page 60 to 144 times a
+    // second for 30 repaints. The sky paints on the same frames as before:
+    // the first one that is FRAME_MS after the last.
+    const wait = (ms: number) => {
+      timer = window.setTimeout(() => { timer = 0; raf = requestAnimationFrame(frame) }, ms)
+    }
     const frame = (t: number) => {
+      raf = 0
+      if (paused.current || document.hidden) { wait(RESTING_LOOK_MS); return }
+      if (t - last >= FRAME_MS) { last = t; paint(t) }
+      wait(nextFrameWait(last, performance.now()))
+    }
+    // Back from hidden or from under the deck: repaint now, not when the
+    // resting timer comes round.
+    const onShown = () => {
+      if (document.hidden || paused.current || raf) return
+      window.clearTimeout(timer)
+      timer = 0
       raf = requestAnimationFrame(frame)
-      if (paused.current || document.hidden || t - last < FRAME_MS) return
-      last = t
-      paint(t)
     }
     if (reduced) {
       paint(0)
       return () => { window.clearInterval(placer); ro?.disconnect(); window.removeEventListener('resize', onResize); window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerdown', onDown) }
     }
     raf = requestAnimationFrame(frame)
+    document.addEventListener('visibilitychange', onShown)
+    wake.current = onShown
     return () => {
+      wake.current = () => {}
       cancelAnimationFrame(raf)
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onShown)
       window.clearInterval(placer)
       ro?.disconnect()
       window.removeEventListener('resize', onResize)

@@ -105,8 +105,14 @@ html.lu-cosmic-on .h-full.w-full.dark\\:bg-\\[\\#141414\\] { background: transpa
   transition: opacity .4s ease, left .25s ease, top .25s ease, width .25s ease, height .25s ease; }
 .lu-cosmic-orbit.is-dense { --orbit-op: .4; }
 .lu-cosmic-orbit.is-paused * { animation-play-state: paused !important; }
-.lu-cosmic-orbit svg { width: 100%; height: 100%; overflow: visible; }
+.lu-cosmic-orbit svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .lu-cosmic-orbit svg * { vector-effect: non-scaling-stroke; }
+/* the orbit's rings: each one a box of its own that the compositor turns
+   (deck/cosmic-sky.ts, orbitRings), the speeds of the deck's orb */
+.lu-cosmic-ring { position: absolute; inset: 0; }
+.lu-cosmic-ring.is-fast { animation: hd-spin 6s linear infinite; }
+.lu-cosmic-ring.is-rev { animation: hd-spin 14s linear infinite reverse; }
+.lu-cosmic-ring.is-slow { animation: hd-spin 30s linear infinite; }
 .lu-cosmic-orbit-label { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
   font-family: 'Space Grotesk', Inter, ui-sans-serif, system-ui, sans-serif; font-weight: 700;
   letter-spacing: .3em; padding-left: .3em; color: rgb(4,6,15); text-transform: uppercase; white-space: nowrap; }
