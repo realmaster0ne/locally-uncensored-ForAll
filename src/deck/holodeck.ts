@@ -16,6 +16,7 @@
 // The core orb in the middle pulls every module back into orbit.
 
 import { DECK_CSS } from './holodeck-css'
+import { createSky } from './sky'
 
 export type DeckKind = 'rings' | 'radar' | 'bars' | 'helix' | 'orbits' | 'hex' | 'clock' | 'pulse'
 
@@ -130,6 +131,17 @@ function art(kind: DeckKind): string {
   }
 }
 
+/** The core orb's rings. `coreR` is the bright centre's radius in a 200 box. */
+export function orbSvg(coreR = 30): string {
+  return `<svg viewBox="0 0 200 200" aria-hidden="true">
+    <circle cx="100" cy="100" r="92" class="hd-stroke hd-dash hd-spin-slow"/>
+    <circle cx="100" cy="100" r="74" class="hd-stroke hd-dash2 hd-spin-rev"/>
+    <circle cx="100" cy="100" r="56" class="hd-stroke hd-faint"/>
+    <circle cx="100" cy="100" r="${coreR}" class="hd-core"/>
+    <g class="hd-spin">${Array.from({ length: 24 }, (_, i) => `<line x1="100" y1="2" x2="100" y2="${i % 6 === 0 ? 14 : 8}" class="hd-stroke hd-bright" transform="rotate(${i * 15} 100 100)"/>`).join('')}</g>
+  </svg>`
+}
+
 function hexPts(cx: number, cy: number, r: number): string {
   return Array.from({ length: 6 }, (_, i) => {
     const a = Math.PI / 6 + (i * Math.PI) / 3
@@ -169,13 +181,7 @@ export function mountHoloDeck(root: HTMLElement, opts: DeckOptions): HoloDeck {
   core.className = 'hd-orb'
   core.type = 'button'
   core.setAttribute('aria-label', 'Arrange modules in orbit')
-  core.innerHTML = `<svg viewBox="0 0 200 200" aria-hidden="true">
-    <circle cx="100" cy="100" r="92" class="hd-stroke hd-dash hd-spin-slow"/>
-    <circle cx="100" cy="100" r="74" class="hd-stroke hd-dash2 hd-spin-rev"/>
-    <circle cx="100" cy="100" r="56" class="hd-stroke hd-faint"/>
-    <circle cx="100" cy="100" r="30" class="hd-core"/>
-    <g class="hd-spin">${Array.from({ length: 24 }, (_, i) => `<line x1="100" y1="2" x2="100" y2="${i % 6 === 0 ? 14 : 8}" class="hd-stroke hd-bright" transform="rotate(${i * 15} 100 100)"/>`).join('')}</g>
-  </svg><span class="hd-orb-label">ORBIT</span>`
+  core.innerHTML = `${orbSvg()}<span class="hd-orb-label">ORBIT</span>`
   layer.appendChild(core)
 
   const bar = document.createElement('div')
@@ -349,91 +355,22 @@ export function mountHoloDeck(root: HTMLElement, opts: DeckOptions): HoloDeck {
   })
 
   // Tap ripples
-  const ripples: { x: number; y: number; t: number; hue: number }[] = []
-  function burst(x: number, y: number, hue: number) { if (!reduced) ripples.push({ x, y, t: performance.now(), hue }) }
+  function burst(x: number, y: number, hue: number) { if (!reduced) skyPaint.burst(x, y, hue) }
 
-  // ── the sky ──
-  const ctx = sky.getContext('2d')
-  const dpr = Math.min(2, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1)
-  const stars = Array.from({ length: 260 }, () => ({ x: Math.random(), y: Math.random(), z: Math.random() * 0.9 + 0.1, tw: Math.random() * 6.28 }))
-  const nodes = Array.from({ length: 34 }, () => ({ x: Math.random(), y: Math.random(), vx: (Math.random() - 0.5) * 0.00012, vy: (Math.random() - 0.5) * 0.00012 }))
-  let pointer = { x: 0.5, y: 0.5 }
-  const onMove = (e: PointerEvent) => { pointer = { x: e.clientX / Math.max(1, W), y: e.clientY / Math.max(1, H) } }
+  // ── the sky (deck/sky.ts, shared with the page background) ──
+  const skyPaint = createSky(sky)
+  const onMove = (e: PointerEvent) => skyPaint.pointer(e.clientX, e.clientY)
   root.addEventListener('pointermove', onMove)
 
   function resize() {
     W = root.clientWidth || W
     H = root.clientHeight || H
-    sky.width = Math.round(W * dpr); sky.height = Math.round(H * dpr)
-    sky.style.width = `${W}px`; sky.style.height = `${H}px`
+    skyPaint.resize(W, H)
   }
   resize()
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(resize) : null
   ro?.observe(root)
-
-  function drawSky(t: number) {
-    if (!ctx) return
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    const bg = ctx.createLinearGradient(0, 0, 0, H)
-    bg.addColorStop(0, 'rgb(4,6,15)'); bg.addColorStop(1, 'rgb(7,11,28)')
-    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H)
-    // Nebulae
-    const neb: [number, number, number, string][] = [
-      [0.22 + Math.sin(t / 9000) * 0.04, 0.3, 0.5, 'rgba(32,190,255,0.16)'],
-      [0.78, 0.68 + Math.cos(t / 11000) * 0.05, 0.55, 'rgba(255,72,170,0.11)'],
-      [0.55, 0.12, 0.35, 'rgba(120,90,255,0.12)'],
-    ]
-    ctx.globalCompositeOperation = 'lighter'
-    for (const [nx, ny, nr, c] of neb) {
-      const g = ctx.createRadialGradient(nx * W, ny * H, 0, nx * W, ny * H, nr * Math.max(W, H))
-      g.addColorStop(0, c); g.addColorStop(1, 'rgba(0,0,0,0)')
-      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H)
-    }
-    // Stars with parallax
-    const px = (pointer.x - 0.5) * 30, py = (pointer.y - 0.5) * 30
-    for (const s of stars) {
-      const a = 0.35 + 0.65 * Math.abs(Math.sin(t / 900 * s.z + s.tw))
-      ctx.fillStyle = `rgba(200,235,255,${(a * s.z).toFixed(3)})`
-      const sz = s.z * 1.6
-      ctx.fillRect(((s.x * W - px * s.z) % W + W) % W, ((s.y * H - py * s.z) % H + H) % H, sz, sz)
-    }
-    // Constellation web
-    for (const n of nodes) { n.x += n.vx * 16; n.y += n.vy * 16; if (n.x < 0 || n.x > 1) n.vx *= -1; if (n.y < 0 || n.y > 1) n.vy *= -1 }
-    ctx.lineWidth = 0.7
-    for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
-      const dx = (nodes[i].x - nodes[j].x) * W, dy = (nodes[i].y - nodes[j].y) * H
-      const d = Math.hypot(dx, dy)
-      if (d < 170) {
-        ctx.strokeStyle = `rgba(90,220,255,${(0.22 * (1 - d / 170)).toFixed(3)})`
-        ctx.beginPath(); ctx.moveTo(nodes[i].x * W, nodes[i].y * H); ctx.lineTo(nodes[j].x * W, nodes[j].y * H); ctx.stroke()
-      }
-    }
-    ctx.fillStyle = 'rgba(140,240,255,0.8)'
-    for (const n of nodes) { ctx.beginPath(); ctx.arc(n.x * W, n.y * H, 1.6, 0, 6.283); ctx.fill() }
-    // Data river: a double helix down the left third
-    const hx = W * 0.3 + px * 0.4
-    for (let k = 0; k < 2; k++) {
-      ctx.strokeStyle = k ? 'rgba(255,90,190,0.35)' : 'rgba(60,220,255,0.45)'
-      ctx.lineWidth = 1.2
-      ctx.beginPath()
-      for (let y = -20; y <= H + 20; y += 8) {
-        const x = hx + Math.sin(y / 70 + t / 1400 + k * Math.PI) * 26
-        if (y === -20) ctx.moveTo(x, y); else ctx.lineTo(x, y)
-      }
-      ctx.stroke()
-    }
-    // Ripples
-    const now = performance.now()
-    for (let i = ripples.length - 1; i >= 0; i--) {
-      const rp = ripples[i]
-      const age = (now - rp.t) / 900
-      if (age > 1) { ripples.splice(i, 1); continue }
-      ctx.strokeStyle = `hsla(${rp.hue},100%,70%,${(1 - age) * 0.8})`
-      ctx.lineWidth = 2 * (1 - age) + 0.5
-      ctx.beginPath(); ctx.arc(rp.x, rp.y, 20 + age * 160, 0, 6.283); ctx.stroke()
-    }
-    ctx.globalCompositeOperation = 'source-over'
-  }
+  const drawSky = (t: number) => skyPaint.draw(t)
 
   // ── physics + paint loop ──
   let raf = 0

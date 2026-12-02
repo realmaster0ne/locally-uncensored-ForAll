@@ -72,6 +72,7 @@ import { startGalleryStore } from '../../lib/gallery-persist-wiring'
 import { useNeuronPluginSync } from '../../hooks/useNeuronPlugin'
 import { NeuronWindowHost } from '../neuron/NeuronWindowHost'
 import { NebulaDeck } from '../deck/NebulaDeck'
+import { NebulaBackdrop } from '../deck/NebulaBackdrop'
 
 // Aus der Komponente herausgezogen: `new Set(STORE_KEYS)` entstand bei jedem
 // Render neu und war damit die instabile Referenz, wegen der der Restore-Effekt
@@ -1208,7 +1209,9 @@ export function AppShell() {
         <StorageQuotaToast />
         <div className="flex-1 flex overflow-hidden gap-2 p-2">
           {!isComparing && <Sidebar />}
-          <main className="flex-1 overflow-hidden rounded-xl bg-white dark:bg-[#1e1e1e] ring-1 ring-black/[0.04] dark:ring-white/[0.05]">
+          <main className="flex-1 overflow-hidden rounded-xl bg-white dark:bg-[#1e1e1e] ring-1 ring-black/[0.04] dark:ring-white/[0.05] nebula-main">
+            {/* Nebula backdrop (fork addition): the sky and the orbit behind every page. */}
+            <NebulaBackdrop view={currentView} comparing={isComparing} />
             {/* Boot-View: statisch, damit der Kaltstart sofort etwas zeigt. */}
             {currentView === 'chat' && <ErrorBoundary><ChatView /></ErrorBoundary>}
             {/* LazyView bringt seine eigene ErrorBoundary *um* die Suspense-
