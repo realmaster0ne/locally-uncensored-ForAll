@@ -42,7 +42,7 @@ export function EmptyState({ icon: Icon, logoSrc, logoClassName = '', title, des
         className="max-w-sm space-y-4"
       >
         {logoSrc ? (
-          <img src={logoSrc} alt="" className={`mx-auto h-14 w-14 object-contain opacity-90 select-none ${logoClassName}`} draggable={false} />
+          <img src={logoSrc} alt="" data-cosmic-anchor className={`mx-auto h-14 w-14 object-contain opacity-90 select-none ${logoClassName}`} draggable={false} />
         ) : (
           // 2026-07-13: no gray bubble behind the icon — the SVG stands on
           // its own, lifted only by a soft purple accent glow (a gentle, slow

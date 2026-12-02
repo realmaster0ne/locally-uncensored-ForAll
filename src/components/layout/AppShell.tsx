@@ -72,6 +72,7 @@ import { startGalleryStore } from '../../lib/gallery-persist-wiring'
 import { useNeuronPluginSync } from '../../hooks/useNeuronPlugin'
 import { NeuronWindowHost } from '../neuron/NeuronWindowHost'
 import { NebulaDeck } from '../deck/NebulaDeck'
+import { CosmicBackdrop } from '../cosmic/CosmicBackdrop'
 
 // Aus der Komponente herausgezogen: `new Set(STORE_KEYS)` entstand bei jedem
 // Render neu und war damit die instabile Referenz, wegen der der Restore-Effekt
@@ -1182,8 +1183,10 @@ export function AppShell() {
        ihren Wert mit der Sidebar, und die gehoert in diesem Durchgang einem
        anderen Agenten. Ein halb migriertes Paar waere schlechter als ein
        ganzes Literal. */
-    <div className="h-screen w-screen overflow-hidden bg-gray-200 dark:bg-lu-canvas text-gray-900 dark:text-gray-100">
-      <div className="h-full flex flex-col">
+    <div data-app-shell className="h-screen w-screen overflow-hidden bg-gray-200 dark:bg-lu-canvas text-gray-900 dark:text-gray-100">
+      {/* Cosmic backdrop (fork addition): the deck's sky behind every page. */}
+      <CosmicBackdrop />
+      <div className="lu-shell-content h-full flex flex-col">
         <Titlebar />
         <Header />
         <CloudOutageBanner />

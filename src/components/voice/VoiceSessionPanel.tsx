@@ -258,19 +258,6 @@ export function VoiceSessionPanel() {
             transcript. In a low window they give way first, the buttons never do. */}
         <VoiceWaves mood={mood} className={`min-h-0 shrink transition-[height] duration-[var(--motion-slow)] ${empty ? 'h-44' : 'h-20'}`} />
 
-        {empty && (
-          <p className="mx-auto mt-1 mb-4 max-w-sm text-center t-body leading-relaxed text-gray-500 dark:text-gray-400">
-            {running
-              ? 'Just talk. You can speak over the answer at any time.'
-              : modelName
-                ? <>Voice answers with <span className="text-gray-700 dark:text-gray-300">{modelName}</span>, the model selected in Chat.</>
-                : 'Pick a chat model first. Voice answers with the model selected in Chat.'}
-            {!running && modelAdvice && (
-              <span data-testid="voice-model-advice" className="block mt-1 t-micro text-gray-500 dark:text-gray-500">{modelAdvice}</span>
-            )}
-          </p>
-        )}
-
         <div className="flex items-center justify-center gap-4 mt-1">
           {/* Two keys, so the Start button is not turned into the mute button in place: it kept the
               keyboard focus that way, and a second Enter on Start muted the microphone (seen on Windows, 08.10.2026). */}
@@ -318,6 +305,20 @@ export function VoiceSessionPanel() {
             </button>
           )}
         </div>
+
+        {/* Fork: the line about the model stands under the Start button. */}
+        {empty && (
+          <p className="mx-auto mt-3 mb-1 max-w-sm text-center t-body leading-relaxed text-gray-500 dark:text-gray-400">
+            {running
+              ? 'Just talk. You can speak over the answer at any time.'
+              : modelName
+                ? <>Voice answers with <span className="text-gray-700 dark:text-gray-300">{modelName}</span>, the model selected in Chat.</>
+                : 'Pick a chat model first. Voice answers with the model selected in Chat.'}
+            {!running && modelAdvice && (
+              <span data-testid="voice-model-advice" className="block mt-1 t-micro text-gray-500 dark:text-gray-500">{modelAdvice}</span>
+            )}
+          </p>
+        )}
 
         <div className="mt-2 text-center min-h-[1rem] t-micro text-gray-500 dark:text-gray-400">
           {!running && <span role="status" data-testid="voice-status">{status}</span>}

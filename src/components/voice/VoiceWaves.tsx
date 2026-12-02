@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { voiceLevels } from '../../api/voice-session'
+import { useCosmicActive } from '../cosmic/use-cosmic'
+import { CosmicVoiceWaves } from './CosmicVoiceWaves'
 
 /** What the waves express. It sets their colour and what moves them. */
 export type VoiceMood = 'idle' | 'starting' | 'listening' | 'thinking' | 'speaking' | 'waiting' | 'muted'
@@ -54,7 +56,14 @@ const rgba = (c: Rgb, alpha: number) => `rgba(${Math.round(c[0])},${Math.round(c
  * talking. The level comes straight from the audio graph, and the canvas is
  * drawn outside React, so there is no render per frame.
  */
-export function VoiceWaves({ mood, className = '' }: Props) {
+export function VoiceWaves(props: Props) {
+  // Fork addition: with the cosmic look on, the voice is drawn as a piece of
+  // the sky (CosmicVoiceWaves); otherwise the plain bands below.
+  const cosmic = useCosmicActive()
+  return cosmic ? <CosmicVoiceWaves {...props} /> : <PlainVoiceWaves {...props} />
+}
+
+function PlainVoiceWaves({ mood, className = '' }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const moodRef = useRef(mood)
 
