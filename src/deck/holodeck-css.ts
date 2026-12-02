@@ -96,5 +96,6 @@ export const DECK_CSS = `
 @keyframes hd-draw{0%{stroke-dashoffset:240}60%,100%{stroke-dashoffset:0}}
 
 .hd-reduced *,.hd-reduced *::before,.hd-reduced *::after{animation:none!important;transition:none!important}
+.hd-away *,.hd-away *::before,.hd-away *::after{animation-play-state:paused!important}
 .hd-reduced .hd-draw{stroke-dasharray:none}
 `

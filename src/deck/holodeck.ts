@@ -43,6 +43,9 @@ export interface DeckOptions {
   reducedMotion?: boolean
   /** Brand line in the corner. */
   label?: string
+  /** True while nobody can see the deck (a hidden tab, a minimized window):
+   *  the loop rests. The page's own document.hidden unless the host knows better. */
+  isAway?: () => boolean
 }
 
 export interface HoloDeck {
@@ -67,6 +70,8 @@ interface Body {
 interface Saved { [id: string]: { x: number; y: number; r: number; s: number } }
 
 const FRICTION = 0.92
+/** While nobody can see the deck: how often to look whether somebody is back. */
+const REST_LOOK_MS = 250
 
 /** Module size for the screen: phones get smaller cards so eight still fit. */
 export function baseScale(w: number): number { return w < 700 ? 0.62 : w < 1000 ? 0.85 : 1 }
@@ -365,9 +370,20 @@ export function mountHoloDeck(root: HTMLElement, opts: DeckOptions): HoloDeck {
 
   // ── physics + paint loop ──
   let raf = 0
+  let restTimer = 0
+  let resting = false
   let alive = true
+  const away = opts.isAway ?? (() => typeof document !== 'undefined' && document.hidden)
   function frame(t: number) {
     if (!alive) return
+    // Nobody can see the deck: no physics, no paint, the module art stands
+    // still, and a look four times a second whether somebody is back.
+    if (!reduced && away()) {
+      if (!resting) { resting = true; root.classList.add('hd-away') }
+      restTimer = window.setTimeout(() => { restTimer = 0; raf = requestAnimationFrame(frame) }, REST_LOOK_MS)
+      return
+    }
+    if (resting) { resting = false; root.classList.remove('hd-away') }
     for (const b of bodies) {
       if (b.pointers.size === 0) {
         if (b.tx !== undefined && b.ty !== undefined) {
@@ -409,6 +425,7 @@ export function mountHoloDeck(root: HTMLElement, opts: DeckOptions): HoloDeck {
     destroy() {
       alive = false
       cancelAnimationFrame(raf)
+      window.clearTimeout(restTimer)
       clearInterval(clockTimer)
       ro?.disconnect()
       root.removeEventListener('pointermove', onMove)
@@ -417,7 +434,7 @@ export function mountHoloDeck(root: HTMLElement, opts: DeckOptions): HoloDeck {
       root.removeEventListener('keydown', kick)
       save(opts.storageKey, bodies)
       root.innerHTML = ''
-      root.classList.remove('hd-root', 'hd-reduced')
+      root.classList.remove('hd-root', 'hd-reduced', 'hd-away')
     },
   }
 }

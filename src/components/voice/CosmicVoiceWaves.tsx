@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { voiceLevels } from '../../api/voice-session'
 import type { VoiceMood } from './VoiceWaves'
+import { isOutOfSight, watchWindowOnScreen } from '../../lib/window-on-screen'
 
 // The cosmic face of the Voice waves (fork addition), shown while the cosmic
 // look is on: a voice drawn as a piece of the sky. Aurora ribbons of nebula
@@ -89,7 +90,19 @@ export function CosmicVoiceWaves({ mood, className = '', levels = voiceLevels }:
     let hueB = HUES[moodRef.current][1]
     let lastMs = performance.now()
 
+    // The window is asked while the waves are up (lib/window-on-screen): a
+    // minimized window still gets animation frames in the desktop app.
+    const unwatch = watchWindowOnScreen(() => {})
+    let restTimer = 0
+
     const draw = (ms: number) => {
+      // Nobody can see the waves: no paint, and a look four times a second
+      // whether somebody is back. The talk itself goes on.
+      if (!still && isOutOfSight()) {
+        lastMs = ms
+        restTimer = window.setTimeout(() => { restTimer = 0; frame = requestAnimationFrame(draw) }, 250)
+        return
+      }
       const now = moodRef.current
       const dt = Math.min(0.05, (ms - lastMs) / 1000)
       lastMs = ms
@@ -206,6 +219,8 @@ export function CosmicVoiceWaves({ mood, className = '', levels = voiceLevels }:
 
     return () => {
       observer.disconnect()
+      unwatch()
+      window.clearTimeout(restTimer)
       if (still) window.clearTimeout(frame)
       else cancelAnimationFrame(frame)
     }

@@ -11,6 +11,8 @@ import { usePermissionStore } from '../../stores/permissionStore'
 import { displayModelName } from '../../api/providers/model-name'
 import { profileOf, PERMISSION_PROFILES } from '../../lib/permission-profiles'
 import { DECK_MODULES, deckViewFor } from './deck-modules'
+import { isOutOfSight } from '../../lib/window-on-screen'
+import { useWindowOnScreen } from '../../hooks/useWindowOnScreen'
 
 export const DECK_LAYOUT_KEY = 'lu-nebula-deck-layout'
 
@@ -26,6 +28,9 @@ function DeckSurface() {
   const activeModel = useModelStore((s) => s.activeModel)
   const modelCount = useModelStore((s) => s.models.length)
   const perms = usePermissionStore((s) => s.globalPermissions)
+  // Keeps the window watch running while the deck is open, so the deck rests
+  // when its window is minimized or in the tray (isAway below).
+  useWindowOnScreen()
 
   useEffect(() => {
     const root = ref.current
@@ -40,6 +45,7 @@ function DeckSurface() {
         close()
       },
       onExit: close,
+      isAway: isOutOfSight,
     })
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
     window.addEventListener('keydown', onKey)

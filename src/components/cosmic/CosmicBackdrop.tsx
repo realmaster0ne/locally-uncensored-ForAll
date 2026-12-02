@@ -4,8 +4,10 @@
 // else by marking an element with data-cosmic-anchor (the chat landing does).
 //
 // Showing only while the switch is on and the theme is dark, and paused while
-// the window is hidden or the full-screen deck covers it. The sky repaints at
-// about 30 frames a second with a capped pixel ratio: it sits behind work.
+// nobody can see it: the full-screen deck covers it, or the window is
+// minimized or in the tray (lib/window-on-screen; the page cannot tell by
+// document.hidden in the desktop app). The sky repaints at about 30 frames a
+// second with a capped pixel ratio: it sits behind work.
 
 import { useEffect, useRef } from 'react'
 import { createCosmicSky, orbitRings } from '../../deck/cosmic-sky'
@@ -16,6 +18,8 @@ import { useCompareStore } from '../../stores/compareStore'
 import { COSMIC_CSS } from './cosmic-css'
 import { cosmicTitle, titleFontPx } from './cosmic-title'
 import { useCosmicActive } from './use-cosmic'
+import { isOutOfSight } from '../../lib/window-on-screen'
+import { useWindowOnScreen } from '../../hooks/useWindowOnScreen'
 
 const FRAME_MS = 33
 /** How long before a repaint is due the next frame is asked for: a little
@@ -60,6 +64,10 @@ function CosmicSurface() {
   // Set by the paint loop below: start painting again now.
   const wake = useRef<() => void>(() => {})
   useEffect(() => { paused.current = deckOpen; if (!deckOpen) wake.current() }, [deckOpen])
+  // The window, asked: a minimized window and one in the tray still get
+  // animation frames in the desktop app. Back on screen, the sky paints at once.
+  const onScreen = useWindowOnScreen()
+  useEffect(() => { if (onScreen) wake.current() }, [onScreen])
   // Pages full of text and controls get a softer orbit, so it never fights them.
   const dense = view === 'settings' || view === 'models' || view === 'neuron'
 
@@ -91,7 +99,7 @@ function CosmicSurface() {
     let pointer = { x: 0.5, y: 0.5 }
     const onMove = (e: PointerEvent) => { pointer = { x: e.clientX / zoom / Math.max(1, W), y: e.clientY / zoom / Math.max(1, H) } }
     window.addEventListener('pointermove', onMove, { passive: true })
-    const onDown = (e: PointerEvent) => { if (!reduced && !paused.current && !document.hidden) sky.burst(e.clientX / zoom, e.clientY / zoom, 190) }
+    const onDown = (e: PointerEvent) => { if (!reduced && !paused.current && !isOutOfSight()) sky.burst(e.clientX / zoom, e.clientY / zoom, 190) }
     window.addEventListener('pointerdown', onDown, { passive: true })
 
     const placeOrbit = () => {
@@ -118,7 +126,7 @@ function CosmicSurface() {
     // The orbit only moves when the layout does: a quarter second is enough,
     // and keeps selector walks and layout reads out of every frame.
     placeOrbit()
-    const placer = window.setInterval(() => { if (!paused.current && !document.hidden) placeOrbit() }, ORBIT_EVERY_MS)
+    const placer = window.setInterval(() => { if (!paused.current && !isOutOfSight()) placeOrbit() }, ORBIT_EVERY_MS)
     // One frame asked for per repaint. Asking for every frame of the screen
     // and returning early from most of them woke the page 60 to 144 times a
     // second for 30 repaints. The sky paints on the same frames as before:
@@ -128,14 +136,14 @@ function CosmicSurface() {
     }
     const frame = (t: number) => {
       raf = 0
-      if (paused.current || document.hidden) { wait(RESTING_LOOK_MS); return }
+      if (paused.current || isOutOfSight()) { wait(RESTING_LOOK_MS); return }
       if (t - last >= FRAME_MS) { last = t; paint(t) }
       wait(nextFrameWait(last, performance.now()))
     }
-    // Back from hidden or from under the deck: repaint now, not when the
-    // resting timer comes round.
+    // Back from hidden, from the tray or from under the deck: repaint now,
+    // not when the resting timer comes round.
     const onShown = () => {
-      if (document.hidden || paused.current || raf) return
+      if (isOutOfSight() || paused.current || raf) return
       window.clearTimeout(timer)
       timer = 0
       raf = requestAnimationFrame(frame)
@@ -173,7 +181,7 @@ function CosmicSurface() {
     <div ref={host} className="lu-cosmic-sky" aria-hidden="true" data-testid="cosmic-backdrop" data-title={title}>
       <style>{DECK_CSS}{COSMIC_CSS}</style>
       <canvas ref={canvas} />
-      <div ref={orbit} className={`lu-cosmic-orbit${dense ? ' is-dense' : ''}${deckOpen ? ' is-paused' : ''}`}>
+      <div ref={orbit} className={`lu-cosmic-orbit${dense ? ' is-dense' : ''}${deckOpen || !onScreen ? ' is-paused' : ''}`}>
         <div style={{ position: 'absolute', inset: 0 }} dangerouslySetInnerHTML={ORBIT_HTML} />
         <span className="lu-cosmic-orbit-label" style={{ fontSize: `${titleFontPx(title)}px` }}>{title}</span>
       </div>
