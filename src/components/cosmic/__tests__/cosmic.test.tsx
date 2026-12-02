@@ -137,3 +137,28 @@ describe('persona cards in the cosmic look', () => {
     expect(card.querySelector('[data-persona-badge]')).not.toBeNull()
   })
 })
+
+describe('cloud API cards in the cosmic look', () => {
+  const API = 'html.lu-cosmic-on [data-testid="cloud-api-grid"] .lu-api-card'
+
+  it('share the holo card rules, brackets included', () => {
+    expect(COSMIC_CSS).toContain(`${API} {`)
+    expect(COSMIC_CSS).toContain(`${API}::before`)
+    expect(COSMIC_CSS).toContain(`${API}::after`)
+    expect(COSMIC_CSS).toContain(`${API}:hover`)
+  })
+
+  it('take their light from the card, not from its place in the grid', () => {
+    const lights = [190, 300, 160, 35, 265, 215]
+    for (const [i, h] of lights.entries()) {
+      expect(COSMIC_CSS).toMatch(new RegExp(`\\[data-hue="${i + 1}"\\] \\{ --h: ${h}; \\}`))
+    }
+    expect(COSMIC_CSS).not.toContain('.lu-api-card:nth-child')
+  })
+
+  it('show a saved key as the bright ring and a missing one as a lit edge', () => {
+    expect(COSMIC_CSS).toContain(`${API}[data-state="ready"] {`)
+    expect(COSMIC_CSS).toContain(`${API}[data-state="needs-key"] { border-color: var(--hc) !important; }`)
+    expect(COSMIC_CSS).toContain(`${API}[data-preset="custom-openai"] { border-style: dashed !important; }`)
+  })
+})

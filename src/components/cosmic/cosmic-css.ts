@@ -8,8 +8,10 @@
 // canvas-coloured strips (title bar, header, the shell) go clear.
 
 // The deck's holographic card, standing still. The same look for every card
-// listed here: Models (installed rows and catalogue tiles) and Personas.
-const HOLO_CARDS = ['[data-testid="models-pane"] .lu-tile', '[data-persona-card]']
+// listed here: Models (installed rows and catalogue tiles), Personas, and the
+// Cloud APIs cards of Settings, AI Backends.
+const API_CARD = '[data-testid="cloud-api-grid"] .lu-api-card'
+const HOLO_CARDS = ['[data-testid="models-pane"] .lu-tile', '[data-persona-card]', API_CARD]
 const HUES = [190, 300, 160, 35, 265, 215]
 const on = (suffix = '') => HOLO_CARDS.map((c) => `html.lu-cosmic-on ${c}${suffix}`).join(',\n')
 
@@ -29,7 +31,8 @@ ${on(':focus-within')} {
   box-shadow: 0 14px 44px rgba(0,0,0,.55), 0 0 40px hsl(var(--h) 100% 55% / .38) !important;
 }
 html.lu-cosmic-on [data-testid="models-pane"] .lu-tile--active,
-html.lu-cosmic-on [data-persona-card][aria-pressed="true"] {
+html.lu-cosmic-on [data-persona-card][aria-pressed="true"],
+html.lu-cosmic-on ${API_CARD}[data-state="ready"] {
   border-color: var(--hc) !important;
   box-shadow: 0 0 0 1px var(--hc), 0 0 44px hsl(var(--h) 100% 55% / .45) !important;
 }
@@ -45,7 +48,8 @@ ${on('::after')} { right: -1px; bottom: -1px; border-left: 0; border-top: 0; bor
 ${HUES.map((h, i) => `html.lu-cosmic-on [data-testid="models-pane"] :nth-child(6n+${i + 1}) > .lu-tile,
 html.lu-cosmic-on [data-testid="models-pane"] .lu-tile:nth-child(6n+${i + 1}),
 html.lu-cosmic-on [data-persona-grid] > :nth-child(6n+${i + 1}) > [data-persona-card],
-html.lu-cosmic-on [data-persona-grid] > [data-persona-card]:nth-child(6n+${i + 1}) { --h: ${h}; }`).join('\n')}
+html.lu-cosmic-on [data-persona-grid] > [data-persona-card]:nth-child(6n+${i + 1}),
+html.lu-cosmic-on ${API_CARD}[data-hue="${i + 1}"] { --h: ${h}; }`).join('\n')}
 
 /* Personas: the icon sits in the deck's glowing badge, the name in light */
 /* standing still: no zoom on hover; room in the scrolling grid for the glow */
@@ -57,6 +61,18 @@ html.lu-cosmic-on [data-persona-card] [data-persona-badge] {
 html.lu-cosmic-on [data-persona-card] [data-persona-badge] svg { color: rgb(4,6,15) !important; }
 html.lu-cosmic-on [data-persona-card] img { box-shadow: 0 0 0 2px var(--hc), 0 0 14px hsl(var(--h) 100% 60% / .6); }
 html.lu-cosmic-on [data-persona-card] span { color: rgb(234,252,255) !important; letter-spacing: .03em; }
+
+/* Cloud APIs: a card keeps its light while the search narrows the list, so the
+   light comes with the card (data-hue) and not from its place in the grid.
+   A saved key is the bright ring above; a service waiting for its key shows a
+   lit edge; the card for a service that is not listed keeps its dashed edge. */
+html.lu-cosmic-on ${API_CARD}[data-state="needs-key"] { border-color: var(--hc) !important; }
+html.lu-cosmic-on ${API_CARD}[data-preset="custom-openai"] { border-style: dashed !important; }
+html.lu-cosmic-on ${API_CARD} [data-api-name] { color: rgb(234,252,255) !important; letter-spacing: .03em; }
+html.lu-cosmic-on ${API_CARD} [data-api-host] { color: hsl(var(--h) 70% 82% / .62) !important; }
+html.lu-cosmic-on ${API_CARD} [data-api-state] { color: hsl(var(--h) 80% 80% / .78) !important; }
+html.lu-cosmic-on ${API_CARD}[data-state="needs-key"] [data-api-state],
+html.lu-cosmic-on ${API_CARD}[data-state="ready"] [data-api-state] { color: var(--hc) !important; }
 `
 
 export const COSMIC_CSS = `
