@@ -25,6 +25,8 @@ export function PersonaCard({ name, icon, imageDataUrl, isActive, onClick }: Pro
   return (
     <button
       onClick={onClick}
+      data-persona-card
+      aria-pressed={isActive}
       className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border transition-all hover:scale-[1.03] cursor-pointer w-full aspect-square ${
         isActive
           ? 'bg-gray-200 dark:bg-white/10 border-gray-400 dark:border-white/20'
@@ -34,7 +36,7 @@ export function PersonaCard({ name, icon, imageDataUrl, isActive, onClick }: Pro
       {imageDataUrl?.startsWith('data:image/') ? (
         <img src={imageDataUrl} alt="" className="w-8 h-8 rounded-lg object-cover shrink-0" draggable={false} />
       ) : (
-        <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${isActive ? 'bg-gray-300 dark:bg-white/10' : 'bg-gray-100 dark:bg-white/5'}`}>
+        <div data-persona-badge className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${isActive ? 'bg-gray-300 dark:bg-white/10' : 'bg-gray-100 dark:bg-white/5'}`}>
           <Icon size={16} className={isActive ? 'text-gray-700 dark:text-gray-300' : 'text-gray-400'} />
         </div>
       )}

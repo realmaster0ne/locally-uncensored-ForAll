@@ -1,3 +1,51 @@
+# OUR VERSION OF LOCALLY UNCENSORED
+
+This repository is our own version (a fork) of [Locally Uncensored](https://github.com/PurpleDoubleD/locally-uncensored), the free and open source local AI studio by PurpleDoubleD. It starts from the original's code of 24 November 2026 (version 3.1.3). Our changes date from December 2026. This section lists what our version adds, what it changes and what it removes. The original project's README follows below it.
+
+## What we added
+
+- **Cloud APIs for your own keys.** Settings, AI Backends opens with a Cloud APIs section: one card per outside service, a search box, and Custom API for any OpenAI compatible address. 19 services join the 8 of the original, among them Google Gemini, xAI (Grok), Fireworks AI, Cerebras, SambaNova, NVIDIA NIM, Hugging Face, Moonshot (Kimi), Alibaba Qwen, TokenRouter.io and TokenRouter.com. A card says whether its service is new, waits for its key or has a key saved.
+- **Faster local models.** The LU Engine gets speculative decoding (off, ngram, or a small draft model): the same answers, often sooner. An optional AirLLM bridge in [`airllm-server/`](airllm-server/README.md) runs models far bigger than the graphics card by loading one layer at a time, which is slow but fits.
+- **Swarm.** A plugin that splits a request into separate parts, lets 2 to 12 agents work on them at the same time across the models you pick, has a critic score each part and merges one answer. It has five missions: General, Research, Compare, Code and Build.
+- **REA from the first start.** The reverse engineering plugin is on in a fresh install, and the 26 skill packs of [REA-Prompts](https://github.com/JoasASantos/REA-Prompts) (MIT) are installed into Skills. The REA row says whether Hopper is installed and links its download page. Hopper is paid software and is never bundled.
+- **One switch for permissions.** Ask, Limited auto or Full control sets every category at once, and a waiting tool card has Always allow.
+- **Dated memory backups.** The desktop app saves a copy of the memory every hour whenever it changed and keeps the newest 30, with Back up now and Restore under Settings, Agent, Memory.
+- **Nebula Deck.** A holographic touch desktop over the app: drag, fling, pinch and twist the modules, and double tap one to open it. It is a mode you switch on with the orbit button in the header, not the home screen.
+- **The cosmic look.** A night sky behind every page, an orbit in the middle that names the page, ribbons of light on Voice that follow the voice, and holographic cards for Models, Personas and Cloud APIs. One switch in the header turns it on and off. Dark theme only.
+
+## What we changed
+
+- The Plugins menu shows Swarm where Group chat stood.
+- With the cosmic look on, the orbit stands where the logo stood on Chat and on the empty Create page, and framed panels turn to tinted glass.
+- Settings, General, Cloud API Keys says where outside keys go and jumps there. The key field of a service hints at that service's key shape, and the Add Provider list has a search box.
+- On Voice, the line that says which model answers stands under the Start button.
+- The backup of your documents' search index is written when something changed, not every 30 seconds.
+
+## What we removed or switched off
+
+- **Self-updates are off.** The original updates itself from the original project's releases, and in this version that would put the original app in place of ours. This build asks nobody, downloads nothing and installs nothing by itself: a new version is a build you install. Settings, General, Updates says so. A build can switch it back on with `VITE_SELF_UPDATES=on`, together with a release feed and a signing key of its own.
+- **Group chat is no longer offered for new chats.** Swarm took its place. A chat that already is a group keeps its row, so the group can still be changed or turned off.
+- Nothing else was taken out. No file of the original was deleted, and its other features are all still there.
+
+## Getting this version
+
+There are no downloads of this version yet. The Download table further down belongs to the original project and installs the original app. To get our version, build it from this repository:
+
+```bash
+git clone https://github.com/realmaster0ne/locally-uncensored-ForAll.git
+cd locally-uncensored-ForAll
+npm install
+npm run tauri:build
+```
+
+[CONTRIBUTING.md](CONTRIBUTING.md) lists what the build needs: Node.js 18 or newer, Rust 1.95 or newer, and the LU Engine file. The installer lands in `src-tauri/target/release/bundle/`. It uses the same app name and data folder as the original, so it installs in place of the original app and keeps its chats and settings.
+
+## Credit and license
+
+Locally Uncensored is the work of PurpleDoubleD and its contributors. Our version is independent and is not endorsed by the original project. LU Cloud, the website, Discord, the phone apps and the downloads described below are the original project's. The license is the original's, AGPL-3.0-only: see [LICENSE](LICENSE).
+
+---
+
 <div align="center">
 
 <img src="logos/LU-monogram-bw.png" alt="Locally Uncensored" width="80">

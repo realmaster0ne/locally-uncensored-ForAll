@@ -72,6 +72,7 @@ import { startGalleryStore } from '../../lib/gallery-persist-wiring'
 import { useNeuronPluginSync } from '../../hooks/useNeuronPlugin'
 import { NeuronWindowHost } from '../neuron/NeuronWindowHost'
 import { NebulaDeck } from '../deck/NebulaDeck'
+import { CosmicBackdrop } from '../cosmic/CosmicBackdrop'
 
 // Aus der Komponente herausgezogen: `new Set(STORE_KEYS)` entstand bei jedem
 // Render neu und war damit die instabile Referenz, wegen der der Restore-Effekt
@@ -664,38 +665,40 @@ export function AppShell() {
         backupInflight = false
       }
 
-      // Separate, debounced backup for RAG IndexedDB chunks (Bug V, a user
-      // 2026-05-23). These are heavy (768-float embedding vectors per chunk,
-      // sometimes thousands per doc) so we don't bundle them into the chat
-      // snapshot — the chat-store backup must stay fast for the 1 s debounce
-      // case. RAG backup runs at most once every 30 s and after IndexedDB
-      // grows, which is the right cadence: chunks change on document upload
-      // / delete, both rare events compared to chat messages.
+      // Separate backup for RAG IndexedDB chunks (Bug V, a user 2026-05-23).
+      // These are heavy (768-float embedding vectors per chunk, sometimes
+      // thousands per doc) so we don't bundle them into the chat snapshot —
+      // the chat-store backup must stay fast for the 1 s debounce case. Chunks
+      // change on document upload / delete, both rare events compared to chat
+      // messages, so this looks at most once every 30 s.
+      //
+      // Fork change (December 2026): it WRITES only when something changed.
+      // This used to export every vector, serialise it and write the whole
+      // file on every one of those beats, changed or not: about 8 MB of JSON
+      // per hundred pages of documents, built on the UI thread and written on
+      // the native main thread (`backup_rag_chunks` is a synchronous command),
+      // twice a minute for as long as the app was open. lib/rag-backup.ts was
+      // already written for the phone and asks two cheap questions first. The
+      // first backup of a session is still written whatever it finds, the
+      // rule the store backup above follows, so a backup file that went
+      // missing is put back at the next start. The memory embeddings ride in
+      // the same file as before (Feature FF), under the same reserved key.
       let ragLastRun = 0
       let ragInflight = false
+      let ragWrittenThisSession = false
       const doRagBackup = async () => {
         if (ragInflight) return
         if (Date.now() - ragLastRun < 30_000) return
         ragInflight = true
         try {
-          const { exportAllChunks } = await import('../../lib/ragDB')
-          const { exportAll: exportMemoryVectors } = await import('../../lib/memoryEmbedDB')
-          const snapshot = await exportAllChunks()
-          // Feature FF: piggyback memory embeddings on the SAME backup file so
-          // they survive an NSIS upgrade / WebView2 wipe alongside RAG chunks.
-          // Stored under a reserved key (never a real documentId UUID); the
-          // restore path splits it back out. importAllChunks ignores it anyway
-          // because the value is an object, not a TextChunk[] array.
-          const memVectors = await exportMemoryVectors()
-          if (Object.keys(memVectors).length > 0) {
-            ;(snapshot as Record<string, unknown>)[MEMORY_VECTORS_BACKUP_KEY] = memVectors
-          }
-          // Level (a): silent on purpose. This is the 30 s background backup
-          // loop; a missed write is retried on the next tick and nothing the
-          // user did just failed. Swallowed HERE rather than in the outer
-          // catch so a failed write still stamps ragLastRun and keeps the
-          // 30 s spacing instead of hot-retrying.
-          await backendCall('backup_rag_chunks', { data: JSON.stringify(snapshot) }).catch(() => {})
+          const { backupRagChunksIfChanged, backupRagChunksNow } = await import('../../lib/rag-backup')
+          // Level (a): silent on purpose. This is the background backup loop;
+          // a missed write is retried on the next beat and nothing the user
+          // did just failed. Neither call throws, and a failed write still
+          // stamps ragLastRun below and keeps the 30 s spacing instead of
+          // hot-retrying.
+          const outcome = ragWrittenThisSession ? await backupRagChunksIfChanged() : await backupRagChunksNow()
+          if (outcome === 'written') ragWrittenThisSession = true
           ragLastRun = Date.now()
         } catch { /* best-effort */ }
         ragInflight = false
@@ -1182,8 +1185,10 @@ export function AppShell() {
        ihren Wert mit der Sidebar, und die gehoert in diesem Durchgang einem
        anderen Agenten. Ein halb migriertes Paar waere schlechter als ein
        ganzes Literal. */
-    <div className="h-screen w-screen overflow-hidden bg-gray-200 dark:bg-lu-canvas text-gray-900 dark:text-gray-100">
-      <div className="h-full flex flex-col">
+    <div data-app-shell className="h-screen w-screen overflow-hidden bg-gray-200 dark:bg-lu-canvas text-gray-900 dark:text-gray-100">
+      {/* Cosmic backdrop (fork addition): the deck's sky behind every page. */}
+      <CosmicBackdrop />
+      <div className="lu-shell-content h-full flex flex-col">
         <Titlebar />
         <Header />
         <CloudOutageBanner />

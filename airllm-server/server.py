@@ -13,8 +13,9 @@ speaks (GET /v1/models, POST /v1/chat/completions), so the app adds it like
 any other local backend: Settings, Providers, Add Provider, "AirLLM".
 
 Only the Python standard library is used for the server itself. It listens on
-127.0.0.1 only and never sends anything anywhere except Hugging Face, when it
-downloads a model you named.
+127.0.0.1 only, refuses a request that a web page in a browser sent, and never
+sends anything anywhere except Hugging Face, when it downloads a model you
+named.
 
 Usage:
     python server.py --model Qwen/Qwen2.5-72B-Instruct [--port 8150]
@@ -32,8 +33,38 @@ import threading
 import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
 
 MAX_BODY = 8 * 1024 * 1024
+
+# Who may call. Listening on 127.0.0.1 keeps other computers out, but not a
+# web page open in a browser on this one: a page can send a request to
+# 127.0.0.1 too, and one generation here keeps the disk and the card busy for
+# minutes. A browser names the page in the Origin header, and a page that
+# points a name of its own at 127.0.0.1 sends that name as Host. The app and
+# tools such as curl send neither a foreign Origin nor a foreign Host.
+LOCAL_NAMES = {"127.0.0.1", "localhost", "::1", "tauri.localhost"}
+
+
+def _host_name(value: str) -> str:
+    value = value.strip().lower()
+    if value.startswith("["):  # [::1]:8150
+        return value[1:].split("]", 1)[0]
+    return value.split(":", 1)[0]
+
+
+def is_local_caller(host: str | None, origin: str | None) -> bool:
+    if host and _host_name(host) not in LOCAL_NAMES:
+        return False
+    if origin is None or origin == "":
+        return True
+    try:
+        parts = urlsplit(origin)
+    except ValueError:
+        return False
+    if parts.scheme == "tauri":
+        return (parts.hostname or "") == "localhost"
+    return parts.scheme in ("http", "https") and (parts.hostname or "") in LOCAL_NAMES
 
 
 class EchoModel:
@@ -110,7 +141,15 @@ def make_handler(model, lock: threading.Lock):
             self.end_headers()
             self.wfile.write(data)
 
+        def _refused(self) -> bool:
+            if is_local_caller(self.headers.get("Host"), self.headers.get("Origin")):
+                return False
+            self._json(403, {"error": {"message": "this server answers only programs on this computer"}})
+            return True
+
         def do_GET(self):
+            if self._refused():
+                return
             path = self.path.split("?")[0].rstrip("/")
             if path in ("/v1/models", "/models"):
                 self._json(200, {"object": "list", "data": [
@@ -122,6 +161,8 @@ def make_handler(model, lock: threading.Lock):
                 self._json(404, {"error": {"message": "not found"}})
 
         def do_POST(self):
+            if self._refused():
+                return
             path = self.path.split("?")[0].rstrip("/")
             if path not in ("/v1/chat/completions", "/chat/completions"):
                 self._json(404, {"error": {"message": "not found"}})

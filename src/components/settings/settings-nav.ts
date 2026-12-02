@@ -98,6 +98,8 @@ export function sectionsFor(tab: SettingsTab, flags: SettingsSectionFlags): stri
       ]
     case 'backends':
       return [
+        // Fork addition: the user's own keys for outside services, as cards.
+        'Cloud APIs',
         'Providers',
         'Unused models',
         'Storage',

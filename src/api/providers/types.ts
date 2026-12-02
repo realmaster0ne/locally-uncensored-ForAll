@@ -158,6 +158,13 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   { id: 'moonshot', name: 'Moonshot (Kimi)', providerId: 'openai', baseUrl: 'https://api.moonshot.ai/v1', isLocal: false, placeholder: 'sk-...' },
   { id: 'dashscope', name: 'Alibaba Qwen (DashScope)', providerId: 'openai', baseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1', isLocal: false, placeholder: 'sk-...' },
   { id: 'lambda', name: 'Lambda', providerId: 'openai', baseUrl: 'https://api.lambda.ai/v1', isLocal: false, placeholder: 'secret_...' },
+  // Fork addition: "TokenRouter" is the name of two separate gateways, each
+  // with its own address (taken from each one's own documentation), so each
+  // gets a preset and the name says which site the key comes from.
+  // TokenRouter.io documents chat completions only: its model ids are typed
+  // into the row ("Model IDs the server does not list").
+  { id: 'tokenrouter-io', name: 'TokenRouter.io', providerId: 'openai', baseUrl: 'https://api.tokenrouter.io/v1', isLocal: false, placeholder: 'tr_...' },
+  { id: 'tokenrouter-com', name: 'TokenRouter.com', providerId: 'openai', baseUrl: 'https://api.tokenrouter.com/v1', isLocal: false, placeholder: 'API key' },
   { id: 'custom-openai', name: 'Custom (OpenAI-compat)', providerId: 'openai', baseUrl: '', isLocal: false },
 
   // Anthropic (own API format)

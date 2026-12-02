@@ -17,8 +17,15 @@
 // The file format is the one the desktop writes and the restore path reads:
 // documentId -> chunks, plus the memory vectors under one reserved key.
 //
-// The desktop shell is not changed by this module. The mobile shell calls it
-// from its own backup beat and from the way to the background.
+// The mobile shell calls it from its own backup beat and from the way to the
+// background.
+//
+// The desktop shell (fork change, December 2026) now comes through here too.
+// Its first backup of a session is backupRagChunksNow(), written whatever the
+// fingerprint says: the same rule the store backup follows, and it puts back
+// a backup file that went missing while the stores were fine. Every beat
+// after that is backupRagChunksIfChanged(). What is gone is the write of the
+// whole file every 30 seconds on an app nobody is touching.
 
 import { backendCall } from '../api/backend'
 import { exportAllChunks, ragChunksRevision } from './ragDB'
@@ -59,14 +66,14 @@ function writeFingerprint(value: string): void {
   try { if (typeof localStorage !== 'undefined') localStorage.setItem(RAG_BACKUP_FINGERPRINT_KEY, value) } catch { /* the next check simply writes once more */ }
 }
 
-async function run(): Promise<RagBackupOutcome> {
+async function run(always = false): Promise<RagBackupOutcome> {
   const revision = sessionRevision()
-  if (checkedRevision === revision) return 'unchanged'
+  if (!always && checkedRevision === revision) return 'unchanged'
   try {
     const chunks = await exportAllChunks()
     const memory = await exportMemoryVectors()
     const fingerprint = ragBackupFingerprint(chunks, memory)
-    if (fingerprint === readFingerprint()) {
+    if (!always && fingerprint === readFingerprint()) {
       checkedRevision = revision
       return 'unchanged'
     }
@@ -101,6 +108,21 @@ export function backupRagChunksAfterWrite(): Promise<RagBackupOutcome> {
   const running = inflight
   if (!running) return backupRagChunksIfChanged()
   return running.then(() => backupRagChunksIfChanged())
+}
+
+/**
+ * Write the vector backup whatever the last one held. For the first backup of
+ * a desktop session. It leaves the same notes behind as a write on change, so
+ * the beats after it stay quiet until something changes. A run that is already
+ * going is waited for first. Never throws.
+ */
+export function backupRagChunksNow(): Promise<RagBackupOutcome> {
+  const start = () => {
+    inflight = run(true).finally(() => { inflight = null })
+    return inflight
+  }
+  const running = inflight
+  return running ? running.then(start, start) : start()
 }
 
 /** Test-only. */

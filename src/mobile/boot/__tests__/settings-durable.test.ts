@@ -121,6 +121,8 @@ describe('which keys are kept', () => {
       'lu-mobile-settings-stamp': 'the stamp of this copy itself; in the native backup it dates the settings there (L5)',
       'lu-chats-deleted': 'chats deleted on purpose (C46); lost, the restore hint offers them once and Not now keeps it away',
       'lu-chat-rescue-hint-dismissed': 'the chats the restore hint was dismissed for (A26); lost, the hint shows once more and Not now keeps it away',
+      'lu-cosmic-backdrop': 'desktop only (fork): the switch of the cosmic look, which the phone shell does not draw',
+      'lu-nebula-deck-layout': 'desktop only (fork): where the cards of the Nebula Deck stand; the phone has no deck',
     }
     for (const key of STORE_KEYS) {
       const copied = DURABLE_SETTINGS_KEYS.includes(key)

@@ -32,6 +32,8 @@ import { parkApiKeyForBackend, restoreParkedApiKeyForBackend } from '../../lib/p
 import { isBuiltinEngineMissing } from '../../lib/builtin-engine-presence'
 import { providerBadgeClass } from '../../lib/provider-badge'
 import { engineNoticeDismissed as engineNoticeDismissedThisSession, dismissEngineNoticeForSession, resetEngineNoticeDismissal } from '../../lib/engine-notice-session'
+import { cloudApiPlace, keyHintFor, placeRowKey, rowFieldId } from '../../lib/cloud-api-cards'
+import { onProviderPresetRequest } from '../../lib/provider-add-request'
 
 const isTauri = typeof window !== 'undefined' && !!window.__TAURI_INTERNALS__
 
@@ -481,6 +483,55 @@ export function ProviderSettings() {
     setStatuses(prev => ({ ...prev, [preset.providerId]: 'idle' }))
     setExpandedProvider(preset.providerId)
   }
+
+  // Fork addition: a card of the Cloud APIs section above this list hands its
+  // preset over (lib/provider-add-request.ts). A service that is already set
+  // up and switched on is only shown; a new one goes the way every Add
+  // Provider pick goes, cloud notice included. Either way its row is then
+  // brought into view with the cursor in the first field that is still open,
+  // because the card that was pressed sits in another section.
+  const awaitedPreset = useRef<typeof PROVIDER_PRESETS[0] | null>(null)
+  const [revealTick, setRevealTick] = useState(0)
+  const onCardRequest = useRef<(presetId: string) => void>(() => {})
+  useEffect(() => {
+    onCardRequest.current = (presetId) => {
+      const preset = PROVIDER_PRESETS.find((p) => p.id === presetId)
+      if (!preset) return
+      awaitedPreset.current = preset
+      const place = cloudApiPlace(preset, providers, openaiEntries)
+      if (place) {
+        setExpandedProvider(placeRowKey(place))
+        setRevealTick((n) => n + 1)
+        return
+      }
+      void selectPreset(preset)
+    }
+  })
+  useEffect(() => onProviderPresetRequest((presetId) => onCardRequest.current(presetId)), [])
+  useEffect(() => {
+    const preset = awaitedPreset.current
+    if (!preset || !expandedProvider) return
+    const config = expandedProvider.startsWith('entry:')
+      ? openaiEntries.find((e) => entryRowKey(e.entryId as string) === expandedProvider)
+      : providers[expandedProvider as ProviderId]
+    if (!config) return
+    // Only the row of the service that was asked for. A notice that was
+    // cancelled leaves the wish standing, and it must not move another row.
+    const isIt = preset.providerId !== 'openai'
+      ? expandedProvider === preset.providerId
+      : preset.baseUrl ? sameEndpoint(config.baseUrl, preset.baseUrl) : !config.baseUrl
+    if (!isIt) return
+    awaitedPreset.current = null
+    const fieldId = rowFieldId(expandedProvider, !!config.baseUrl)
+    const frame = requestAnimationFrame(() => {
+      const field = document.getElementById(fieldId)
+      if (!field) return
+      const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+      field.scrollIntoView?.({ block: 'center', behavior: calm ? 'auto' : 'smooth' })
+      field.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [expandedProvider, revealTick]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Toggle a provider on/off independently. The off state is marked as the
   // user's own doing so the row survives it and can offer Enable; turning it
@@ -1424,7 +1475,7 @@ function OpenAIEntryRow({ entry, expanded, onToggleExpanded }: {
                 type={keyVisible ? 'text' : 'password'}
                 value={currentKey}
                 onChange={(e) => setOpenAIEntryApiKey(entryId, e.target.value)}
-                placeholder="sk-..."
+                placeholder={keyHintFor(entry.baseUrl)}
                 className="w-full px-2 py-1 pr-7 rounded bg-white/5 border border-white/8 t-micro text-gray-300 font-mono focus:outline-none focus:border-white/20"
               />
               <button

@@ -58,6 +58,7 @@ import { StorageFolderSetting } from './StorageFolderSetting'
 import { ComfyFolderTargets } from './ComfyFolderTargets'
 import { ChatbotImporter } from '../import/ChatbotImporter'
 import { ProviderSettings } from './ProviderConfig'
+import { CloudApiCards } from './CloudApiCards'
 import { BuiltinEngineSettings } from './BuiltinEngineSettings'
 import { IdleUnloadSetting } from './IdleUnloadSetting'
 import { MlxMediaSettings } from './MlxMediaSettings'
@@ -69,6 +70,7 @@ import { MCPServerSettings } from './MCPServerSettings'
 import { WorkflowList } from '../agents/WorkflowList'
 import { WorkflowBuilder } from '../agents/WorkflowBuilder'
 import { useUpdateStore, isNewerVersion } from '../../stores/updateStore'
+import { selfUpdatesEnabled } from '../../lib/self-updates'
 import { useReleaseNotesStore } from '../../stores/releaseNotesStore'
 import { releaseNoteFor } from '../../lib/release-notes'
 import { timeAgo } from '../../lib/time-ago'
@@ -1835,6 +1837,16 @@ export function SettingsPage() {
       ? stored
       : 'general'
   })
+  // Fork addition: the way from General to the cards for the user's own API
+  // keys. The section opens whatever this session remembers about it, and the
+  // page scrolls to it once the other tab has rendered.
+  const openCloudApis = () => {
+    usePageMemoryStore.getState().forgetSettingsSection('Cloud APIs')
+    setTab('backends')
+    window.setTimeout(() => {
+      document.getElementById(sectionAnchorId('Cloud APIs'))?.scrollIntoView?.({ block: 'start' })
+    }, 60)
+  }
   useEffect(() => {
     if (typeof window !== 'undefined') {
       // Level (a): silent on purpose. This only remembers which tab was open
@@ -2033,6 +2045,19 @@ export function SettingsPage() {
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[0.65rem] font-medium bg-violet-500/15 text-violet-500 dark:text-violet-300 hover:bg-violet-500/25 transition-colors"
             >
               <KeyRound size={11} /> Generate API key on lu-labs.ai
+            </button>
+            {/* Fork addition: this section is about keys of the LU Cloud
+                service. Somebody who came here with a key from an outside
+                service is one tab away from where it goes, so say where. */}
+            <p className="text-[0.6rem] text-gray-500 leading-relaxed pt-1" data-testid="own-keys-pointer">
+              Your own keys from outside services such as OpenRouter, DeepSeek or OpenAI do not go here.
+              They are added under AI Backends, in Cloud APIs.
+            </p>
+            <button
+              onClick={openCloudApis}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[0.65rem] font-medium bg-gray-200 dark:bg-white/10 text-gray-900 dark:text-white hover:bg-gray-300 dark:hover:bg-white/15 transition-colors"
+            >
+              <Plug size={11} /> Open Cloud APIs
             </button>
           </Section>
           <Section title="Appearance">
@@ -2369,6 +2394,12 @@ export function SettingsPage() {
 
         {/* ── AI Backends tab ──────────────────────────── */}
         {tab === 'backends' && (<>
+          {/* Fork addition: the outside services the user brings a key for, as
+              cards. A card hands its pick to the Providers list right below. */}
+          <Section title="Cloud APIs" defaultOpen>
+            <CloudApiCards />
+          </Section>
+
           <Section title="Providers" defaultOpen>
             <ProviderSettings />
           </Section>
@@ -2762,6 +2793,24 @@ export function UpdateSection() {
   const displayLatestVersion = latestIsActuallyNewer ? latestVersion : null
   const showUpdate = updateAvailable && latestIsActuallyNewer
   const reopenReleaseNotes = useReleaseNotesStore((s) => s.reopen)
+
+  // Fork: this build does not update itself (lib/self-updates.ts). The
+  // section says so instead of offering a check that would ask nobody.
+  if (!selfUpdatesEnabled()) {
+    return (
+      <Section title="Updates">
+        <div className="space-y-2 py-2" data-testid="self-updates-off">
+          <div className="flex items-center justify-between">
+            <span className="text-[0.65rem] text-gray-500">Current Version</span>
+            <span className="text-[0.65rem] text-gray-300 font-mono">v{currentVersion}</span>
+          </div>
+          <p className="text-[0.6rem] text-gray-500 leading-relaxed">
+            This build does not update itself. A new version is a build you install, so a release of the original app cannot replace this one.
+          </p>
+        </div>
+      </Section>
+    )
+  }
 
   return (
     <Section title="Updates">

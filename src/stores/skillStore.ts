@@ -58,6 +58,10 @@ interface SkillInput { name: string; description: string; body: string; status?:
 interface SkillState {
   skills: Skill[]
   proposals: Skill[]
+  /** Fork addition: which bundle of REA packs was installed (lib/plugins/
+   *  rea-skills). Kept here, so the mark travels with the skills it is about
+   *  through a backup and a restore. */
+  reaBundle?: string
   /** Settings and the bench. `status: 'proposed'` (default for agent and import) lands in proposals. */
   addSkill: (input: SkillInput) => string | null
   approveProposal: (name: string) => boolean

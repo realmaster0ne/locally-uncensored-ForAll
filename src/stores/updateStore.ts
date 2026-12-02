@@ -14,6 +14,7 @@ import { settledOrTimedOut } from './durability'
 // installer overwriting the binary, which is the worst imaginable moment to be
 // fetching a chunk off disk for the first time.
 import { backupStoresNow } from '../lib/store-backup'
+import { selfUpdatesEnabled } from '../lib/self-updates'
 import type { Update } from '@tauri-apps/plugin-updater'
 
 /** Quiet time between the last persisted write and handing the process to
@@ -294,6 +295,28 @@ export const useUpdateStore = create<UpdateState>()(
       },
 
       checkForUpdate: async (force = false) => {
+        // Fork: a build with self-updates off asks nobody and offers nothing
+        // (lib/self-updates.ts). An offer an earlier build left in the store
+        // goes too, so no badge stands there with a button that installs the
+        // original app over this one.
+        if (!selfUpdatesEnabled()) {
+          _pendingUpdate = null
+          set({
+            isChecking: false,
+            lastCheckFailed: false,
+            noBuildForPlatform: false,
+            updateAvailable: false,
+            latestVersion: null,
+            releaseNotes: null,
+            downloadStatus: 'idle' as DownloadStatus,
+            downloadProgress: 0,
+            downloadedBytes: 0,
+            totalBytes: 0,
+            errorMessage: null,
+            progressNote: null,
+          })
+          return
+        }
         const state = get()
         if (state.isChecking) return
         if (!force && state.lastChecked && Date.now() - state.lastChecked < CHECK_INTERVAL) return
@@ -409,6 +432,8 @@ export const useUpdateStore = create<UpdateState>()(
       },
 
       downloadUpdate: async () => {
+        // Fork: nothing to fetch in a build that does not update itself.
+        if (!selfUpdatesEnabled()) return
         // Where the plugin cannot deliver, LU fetches its own AppImage
         // instead. Same button, same progress bar, and nothing on screen says
         // which of the two lanes ran.
@@ -465,6 +490,8 @@ export const useUpdateStore = create<UpdateState>()(
       },
 
       installAndRestart: async () => {
+        // Fork: nothing to install in a build that does not update itself.
+        if (!selfUpdatesEnabled()) return
         // The install method decides the lane, not whichever handle happens to
         // be lying around. checkForUpdate fills `_pendingUpdate` on every
         // install, this one included, so asking it instead would send an Arch
@@ -626,6 +653,14 @@ export const useUpdateStore = create<UpdateState>()(
       // a 6h cooldown and a stale `latestVersion` survives in localStorage.
       onRehydrateStorage: () => (state) => {
         if (!state) return
+        // Fork: with self-updates off, an offer saved by an earlier build is
+        // not shown again, not even for the moment before the first check.
+        if (!selfUpdatesEnabled()) {
+          state.latestVersion = null
+          state.updateAvailable = false
+          state.releaseNotes = null
+          return
+        }
         if (state.latestVersion && !isNewerVersion(state.latestVersion, currentVersion)) {
           state.latestVersion = null
           state.updateAvailable = false

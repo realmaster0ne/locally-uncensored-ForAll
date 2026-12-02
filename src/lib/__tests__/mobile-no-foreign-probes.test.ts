@@ -52,6 +52,7 @@ import { detectLocalBackends, PROBE_TARGETS } from '../backend-detector'
 import { builtinEmbedReady, embeddingLane } from '../../api/embed-availability'
 import {
   MEMORY_VECTORS_BACKUP_KEY, RAG_BACKUP_FINGERPRINT_KEY, __resetRagBackupForTests, backupRagChunksIfChanged,
+  backupRagChunksNow,
 } from '../rag-backup'
 import { exportAllChunks } from '../ragDB'
 
@@ -159,5 +160,40 @@ describe('the vector backup writes only on change', () => {
     backend.backendCall.mockRejectedValueOnce(new Error('disk full'))
     expect(await backupRagChunksIfChanged()).toBe('failed')
     expect(await backupRagChunksIfChanged()).toBe('written')
+  })
+
+  // The desktop's first backup of a session (fork change, December 2026).
+  it('the first backup of a desktop session writes whatever the fingerprint says', async () => {
+    await backupRagChunksIfChanged()
+    __resetRagBackupForTests() // a new session with the same content
+    expect(await backupRagChunksNow()).toBe('written')
+    expect(writes()).toHaveLength(2)
+  })
+
+  it('and the beats after it stay quiet: no write and no export until something changes', async () => {
+    expect(await backupRagChunksNow()).toBe('written')
+    vi.mocked(exportAllChunks).mockClear()
+    for (let i = 0; i < 5; i++) expect(await backupRagChunksIfChanged()).toBe('unchanged')
+    expect(writes()).toHaveLength(1)
+    expect(exportAllChunks).not.toHaveBeenCalled()
+    vectors.chunks = { ...vectors.chunks, d2: [{ id: 'c' }] }
+    vectors.chunkRev += 1
+    expect(await backupRagChunksIfChanged()).toBe('written')
+    expect(writes()).toHaveLength(2)
+  })
+
+  it('a first backup that fails says so and leaves no note behind', async () => {
+    backend.backendCall.mockRejectedValueOnce(new Error('disk full'))
+    expect(await backupRagChunksNow()).toBe('failed')
+    expect(store.has(RAG_BACKUP_FINGERPRINT_KEY)).toBe(false)
+    expect(await backupRagChunksIfChanged()).toBe('written')
+  })
+
+  it('a first backup waits for a run that is already going, then writes its own', async () => {
+    const first = backupRagChunksIfChanged()
+    const forced = backupRagChunksNow()
+    expect(await first).toBe('written')
+    expect(await forced).toBe('written')
+    expect(writes()).toHaveLength(2)
   })
 })

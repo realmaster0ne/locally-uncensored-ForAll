@@ -76,11 +76,22 @@ export async function snapshotMemory(opts: { force?: boolean; backend?: Snapshot
 /** Put a snapshot back. The current memory is snapshotted first. */
 export async function restoreMemorySnapshot(name: string, backend: SnapshotBackend = tauriSnapshotBackend): Promise<void> {
   const raw = await backend.read(name)
-  JSON.parse(raw) // refuse a damaged file before touching anything
+  // Refuse a damaged file, and one that is no memory store, before touching
+  // anything: a blob without `state` hydrates as "nothing saved", and the next
+  // start would come up with an empty memory.
+  const parsed = JSON.parse(raw) as { state?: unknown } | null
+  if (!parsed || typeof parsed !== 'object' || !parsed.state || typeof parsed.state !== 'object' || Array.isArray(parsed.state)) {
+    throw new Error('This file is not a memory backup.')
+  }
   // If this copy cannot be written, the restore does not happen either.
   await snapshotMemory({ force: true, backend })
   memoryPersistence.setItem(MEMORY_KEY, raw)
   await useMemoryStore.persist.rehydrate()
+  // A memory that came back was deleted or rewritten since, and its search
+  // vector went with it: recall by meaning would not find it until somebody
+  // pressed the re-embed button in Settings. Fill the gaps now, in the
+  // background; the call embeds only what is missing or out of date.
+  void Promise.resolve().then(() => useMemoryStore.getState().ensureMemoryEmbeddings()).catch(() => {})
 }
 
 let timer: ReturnType<typeof setInterval> | null = null

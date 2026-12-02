@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { yieldSilentLocalRuns } from '../../lib/silent-runs'
 import { usePopoverPlatz } from '../../hooks/usePopoverPlatz'
-import { Menu, Loader2, Sun, Moon, RefreshCw, X, MoreVertical, Orbit } from 'lucide-react'
+import { Menu, Loader2, Sun, Moon, RefreshCw, X, MoreVertical, Orbit, Sparkles } from 'lucide-react'
 import { useDeckStore } from '../../stores/deckStore'
+import { useCosmicActive } from '../cosmic/use-cosmic'
 import { useUIStore } from '../../stores/uiStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useChatStore } from '../../stores/chatStore'
@@ -567,6 +568,9 @@ export function Header() {
           <Orbit size={14} />
         </button>
 
+        {/* Cosmic backdrop (fork addition): the space look behind every page. */}
+        <CosmicSwitch />
+
         <button
           onClick={toggleTheme}
           className="p-1 rounded-md text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
@@ -578,5 +582,29 @@ export function Header() {
         <UpdateBadge />
       </div>
     </header>
+  )
+}
+
+/** Fork addition: turns the cosmic backdrop on and off. It shows in the dark
+ *  theme, so switching it on from the light theme also goes dark. */
+function CosmicSwitch() {
+  // What shows, not only the stored switch: in the light theme it is off.
+  const on = useCosmicActive()
+  const flip = () => {
+    if (on) { useDeckStore.getState().setCosmic(false); return }
+    useDeckStore.getState().setCosmic(true)
+    if (useSettingsStore.getState().settings.theme !== 'dark') useSettingsStore.getState().updateSettings({ theme: 'dark' })
+  }
+  return (
+    <button
+      onClick={flip}
+      className={`p-1 rounded-md transition-colors hover:bg-gray-100 dark:hover:bg-white/5 ${on ? 'text-cyan-500 dark:text-cyan-300' : 'text-gray-500 hover:text-cyan-500 dark:hover:text-cyan-300'}`}
+      title={on ? 'Cosmic background: on' : 'Cosmic background: off'}
+      aria-label="Cosmic background"
+      aria-pressed={on}
+      data-testid="toggle-cosmic"
+    >
+      <Sparkles size={14} />
+    </button>
   )
 }
