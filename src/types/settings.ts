@@ -57,6 +57,14 @@ export interface BuiltinEngineTuning {
   mlock: boolean
   /** Disable mmap (`--no-mmap`): slower load, fewer pageouts. */
   noMmap: boolean
+  /** Speculative decoding: 'off' (default), 'ngram' (no extra model) or
+   *  'draft' (a small model of the same family proposes tokens). Optional so
+   *  profiles from before the fork addition read as 'off'. */
+  specMode?: 'off' | 'ngram' | 'draft'
+  /** Absolute path of the draft GGUF for specMode 'draft'. */
+  draftModel?: string
+  /** Most draft tokens per step, 0 = llama.cpp's default. */
+  draftMax?: number
 }
 
 export interface Settings {

@@ -309,6 +309,10 @@ export interface Conversation {
    *  round that starts takes it away again, so it never lingers. Absent:
    *  everyone answers, in the order of `groupModels`. */
   groupSitOut?: string[]
+  /** Swarm (fork addition, replaces Group chat): when set, every message is
+   *  planned into distinct subtasks, worked on in parallel, checked by a
+   *  critic and merged into one answer (lib/swarm/swarm.ts). Absent = off. */
+  swarm?: import('../lib/swarm/swarm').SwarmConfig
   /**
    * Compactions that have happened in this chat, oldest first. The payload
    * carries the newest merged state and any plain links after it; a chat from

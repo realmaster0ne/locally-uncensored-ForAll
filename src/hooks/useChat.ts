@@ -68,6 +68,9 @@ import { isMultimodalUnsupportedError, MULTIMODAL_UNSUPPORTED_MESSAGE } from "..
 import type { ImageAttachment, Message } from "../types/chat"
 import { fileMessageFields, filesWithoutWorkspace, type ChatFileInput } from "../lib/chat-files"
 import { fitFilesForSend, requestTextOf } from "./chat-file-room"
+import { runSwarm, renderSwarm } from '../lib/swarm/swarm'
+import { swarmComplete, swarmSearch } from '../api/swarm-run'
+import { displayModelName } from '../api/providers/model-name'
 import { isGroupChat, availableGroupMembers, groupSystemPrompt, groupHistory, groupSpeakers, stripImpersonatedSpeakers, hasGroupHistory, soloSpeakers, soloTurnAuthorFields, soloHistoryTag, SOLO_HISTORY_LINE } from "../lib/group-chat"
 import { explainSendRefusal } from "../lib/template-refusal"
 import { ContextFullError, fitToWindow } from "../lib/fit-to-window"
@@ -861,6 +864,93 @@ export function useChat() {
     }
   }, [])
 
+  /** Swarm round (fork addition, replaces Group chat): the user's line goes
+   *  in once, then one assistant bubble shows the plan, the agents working in
+   *  parallel and their critic scores, and ends as the merged answer. Same
+   *  run register, lane and Stop handling as a group round. */
+  const runSwarmRound = useCallback(async (convId: string, content: string, images: ImageAttachment[] | undefined, files: ChatFileInput[] | undefined, fallbackModel: string): Promise<boolean> => {
+    if (activeChatRuns.has(convId)) {
+      log.info('chat.duplicate_swarm_round_blocked', { convId })
+      return false
+    }
+    const myRunToken = Symbol(convId)
+    activeChatRuns.set(convId, myRunToken)
+    try {
+      const conv0 = useChatStore.getState().conversations.find((c) => c.id === convId)
+      const config = conv0?.swarm
+      if (!config) return false
+      const models = config.models.length ? config.models : [fallbackModel]
+      const sendFiles = await fitFilesForSend({
+        files: filesWithoutWorkspace(files),
+        models,
+        use: 'chat',
+        otherText: requestTextOf(conv0, content),
+      })
+      // Earlier turns, short, so a follow-up question keeps its meaning.
+      const context = (conv0?.messages ?? [])
+        .filter((m) => (m.role === 'user' || m.role === 'assistant') && m.content.trim())
+        .slice(-6)
+        .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content.slice(0, 1500)}`)
+        .join('\n\n')
+      const userFields = fileMessageFields(content, sendFiles)
+      useChatStore.getState().addMessage(convId, { id: uuid(), role: 'user', ...userFields, images, timestamp: Date.now() })
+      const replyId = uuid()
+      useChatStore.getState().addMessage(convId, { id: replyId, role: 'assistant', content: '🛰️ **Swarm** · starting…', modelId: models[0], timestamp: Date.now() })
+
+      const facts = currentLaneFacts()
+      const anyLocal = models.some((m) => laneOf(m, facts) === 'local')
+      const lane = anyLocal ? 'local' : 'cloud'
+      if (lane === 'local') yieldSilentLocalRuns()
+      const abort = new AbortController()
+      const laneOutcome = await runInLane({ conversationId: convId, lane, abort: () => abort.abort() }, async () => {
+        const myAborter = () => abort.abort()
+        useGenerationStore.getState().registerAborter(convId, myAborter)
+        setIsGenerating(true)
+        useGenerationStore.getState().setGenerating(convId, true)
+        const frames = frameFlush()
+        try {
+          await runSwarm({
+            goal: userFields.content,
+            context,
+            config,
+            fallbackModel,
+            complete: swarmComplete,
+            search: swarmSearch,
+            signal: abort.signal,
+            // One local engine serves the local agents; two at once keeps it
+            // busy without starving the context. Clouds take more.
+            concurrency: anyLocal ? 2 : 4,
+            onProgress: (p) => frames.schedule(() => {
+              useChatStore.getState().updateMessageContent(convId, replyId, renderSwarm(p, displayModelName))
+            }),
+          })
+          frames.close()
+        } catch (err) {
+          frames.close()
+          const e = err
+          useChatStore.getState().updateMessageContent(convId, replyId, `🛰️ **Swarm** · failed: ${e instanceof Error ? e.message : String(e)}`)
+        } finally {
+          const stillOwnsSlot = useGenerationStore.getState().aborters[convId] === myAborter
+          if (stillOwnsSlot) useGenerationStore.getState().clearAborter(convId)
+          if (activeChatRuns.get(convId) === myRunToken) activeChatRuns.delete(convId)
+          await endTurnDurably(() => {
+            setIsGenerating(activeChatRuns.size > 0)
+            if (stillOwnsSlot) useGenerationStore.getState().setGenerating(convId, false)
+          })
+        }
+      })
+      if (laneOutcome === 'cancelled-while-queued' && activeChatRuns.get(convId) === myRunToken) {
+        activeChatRuns.delete(convId)
+      }
+      return true
+    } finally {
+      if (activeChatRuns.get(convId) === myRunToken) {
+        activeChatRuns.delete(convId)
+        setIsGenerating(activeChatRuns.size > 0)
+      }
+    }
+  }, [])
+
   // The fifth argument is the phone's (round 10): the fourth stays the
   // pending media of Create in the chat, as on the desktop.
   const sendMessage = useCallback(async (content: string, images?: ImageAttachment[], files?: ChatFileInput[], media?: PendingMedia[], opts?: { continueFrom?: string }) => {
@@ -1132,6 +1222,13 @@ export function useChat() {
     // ONE conversation. Runs BEFORE the chat-tools router on purpose: a
     // group round is a conversation, never a tool run, and the agent path
     // has already delegated above.
+    {
+      const swarmConv = store.conversations.find((c) => c.id === store.activeConversationId)
+      if (swarmConv?.swarm && (activeModel || swarmConv.swarm.models.length)) {
+        await runSwarmRound(swarmConv.id, content, images, files, activeModel ?? swarmConv.swarm.models[0])
+        return
+      }
+    }
     {
       const groupConv = store.conversations.find((c) => c.id === store.activeConversationId)
       if (groupConv && isGroupChat(groupConv.groupModels)) {
@@ -2340,7 +2437,7 @@ export function useChat() {
     // Modul-Singleton MEMORY_API, `runGroupRound` ist ein useCallback mit
     // leerer Dep-Liste, `sendAgentMessage` ebenfalls. `sendMessage` behaelt
     // damit ueber die gesamte Hook-Lebensdauer dieselbe Identitaet wie vorher.
-  }, [extractAndSave, runGroupRound, sendAgentMessage])
+  }, [extractAndSave, runGroupRound, runSwarmRound, sendAgentMessage])
 
   /**
    * EIN Stop, der alles beendet, was dieses Gespraech Geld kosten kann.

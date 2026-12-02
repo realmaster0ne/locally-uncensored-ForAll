@@ -118,6 +118,7 @@ export const ALLOWED = [
   // Things a user picks or builds himself, and plain English.
   { rule: 'vendor', files: /^src\/api\/agents\/(project-init\.ts|__tests__\/project-init\.test\.ts)$/, why: 'A scaffold recipe for the user\'s own project, with the payment library he asked for.' },
   { rule: 'vendor', files: /^mobile-client\/(client\.js|styles\.css)$/, text: /stripe/, why: 'A stripe of colour in the layout.' },
+  { rule: 'vendor', files: /^src\/api\/providers\/types\.ts$/, text: /id: '(deepinfra|novita|venice)'/, why: 'A public cloud API the user adds with his own key (Add Provider list).' },
   { rule: 'server-path', files: /^src\/api\/agents\/architect\.ts$/, why: 'An example path inside a prompt for the coding agent.' },
   { rule: 'money', files: /^src\/lib\/__tests__\/surgical-edit\.test\.ts$/, why: 'A test value with a dollar sign in it.' },
   // The comparison pages of the website name other services and their public prices.

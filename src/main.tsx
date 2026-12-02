@@ -98,6 +98,16 @@ async function treeForThisWindow(): Promise<ReactNode> {
       new Promise((resolve) => setTimeout(resolve, 3000)),
     ])
   } catch { /* keychain hydration is best-effort */ }
+  // Fork addition: the bundled REA-Prompts skill packs, once per bundle.
+  try {
+    const { seedReaSkills } = await import('./lib/plugins/rea-skills')
+    seedReaSkills()
+  } catch { /* skills are optional */ }
+  // Fork addition: dated memory backups while the app runs.
+  try {
+    const { startMemorySnapshots } = await import('./lib/memory-snapshots')
+    startMemorySnapshots()
+  } catch { /* backups are best-effort */ }
   return <App />
 }
 

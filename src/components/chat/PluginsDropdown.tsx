@@ -1,13 +1,14 @@
 import { lazy, Suspense, useRef, useState } from 'react'
 import { usePopoverPlatz } from '../../hooks/usePopoverPlatz'
 import { useDismissOnEscape } from '../../hooks/useDismissOnEscape'
-import { Plug, ChevronDown, ChevronUp, Bone, User, Users, Sparkles, X, GripVertical } from 'lucide-react'
+import { Plug, ChevronDown, ChevronUp, Bone, User, Users, Sparkles, X, GripVertical, Orbit } from 'lucide-react'
 import { PluginRow } from './PluginRow'
 import { NEURONS_HINT_LABEL, neuronsHintDots, useNeuronsHint } from '../../lib/neurons-hint'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useChatStore } from '../../stores/chatStore'
 import { useModelStore } from '../../stores/modelStore'
-import { GROUP_CHAT_MAX, isGroupChat, groupChatRows } from '../../lib/group-chat'
+import { GROUP_CHAT_MAX, isGroupChat, groupChatRows, groupChatCandidates } from '../../lib/group-chat'
+import { SWARM_DEFAULT_AGENTS, SWARM_MAX_AGENTS, SWARM_MIN_AGENTS, SWARM_MISSIONS } from '../../lib/swarm/swarm'
 import { moveMember } from '../../lib/group-rounds'
 import { resolveChatPersona } from '../../lib/chat-persona'
 import type { CavemanMode } from '../../types/settings'
@@ -161,6 +162,8 @@ export function PluginsDropdown({
   const cavemanLevel = cavemanLevelOf(cavemanMode, cavemanSaved)
   const currentCaveman = CAVEMAN_MODES.find((m) => m.value === cavemanLevel)
   const groupOn = groupModels.length > 0 || groupArmed
+  const swarm = activeConv?.swarm
+  const setSwarm = useChatStore((s) => s.setSwarm)
 
   // REA (lib/plugins/rea.ts): a local process, so the desktop app only, and
   // only where its tools go: Agent and Code.
@@ -170,7 +173,7 @@ export function PluginsDropdown({
   // in every surface: Chat, Agent and Code all talk to the same engine.
   const neuronsShown = isTauri()
   const neuronsOn = useSettingsStore((s) => s.settings.neuronsPluginEnabled === true && s.settings.appMode !== 'cloud') && neuronsShown
-  const anyPluginActive = !!(isCavemanActive || isPersonaActive || isGroupActive || createOn || reaOn || neuronsOn)
+  const anyPluginActive = !!(isCavemanActive || isPersonaActive || isGroupActive || swarm || createOn || reaOn || neuronsOn)
 
   // The Neurons hint of 3.1.0 (lib/neurons-hint.ts, remove in 3.1.1).
   const neuronsAvailable = useSettingsStore((s) => s.settings.appMode !== 'cloud') && neuronsShown
@@ -353,7 +356,81 @@ export function PluginsDropdown({
               </div>
             </PluginRow>
 
-            {/* ── Group chat (v1) ─────────────────────────── */}
+            {/* ── Swarm (fork addition, replaces Group chat) ── */}
+            <PluginRow
+              testId="plugins-swarm"
+              icon={Orbit}
+              onColor="text-cyan-400"
+              name="Swarm"
+              line={
+                <span data-testid="swarm-line">
+                  {swarm
+                    ? `${swarm.agents} agents · ${SWARM_MISSIONS.find((m) => m.id === swarm.mission)?.label ?? 'General'}${swarm.models.length ? ` · ${swarm.models.length} ${swarm.models.length === 1 ? 'model' : 'models'}` : ''}`
+                    : 'agents split the work, then merge'}
+                </span>
+              }
+              on={!!activeConvId && !!swarm}
+              available={!!activeConvId && !isGroupActive}
+              reason={isGroupActive ? 'Turn off the old group chat first.' : GROUP_NO_CHAT_REASON}
+              reasonInline={false}
+              onToggle={() => {
+                if (!activeConvId) return
+                setSwarm(activeConvId, swarm ? null : { models: [], agents: SWARM_DEFAULT_AGENTS, mission: 'general' })
+              }}
+              switchLabel="Swarm"
+              switchTestId="plugins-swarm-switch"
+              switchTitle={swarm ? 'Turn off Swarm for this chat' : 'Let several agents split each request, check each other and merge one answer'}
+            >
+              {activeConvId && swarm && (
+                <div className="space-y-1 px-1 max-h-[260px] overflow-y-auto scrollbar-thin">
+                  <p className="px-1 text-[0.5rem] leading-snug text-gray-400">
+                    One model plans distinct subtasks, agents work on them in parallel, a critic scores each part, and one answer is merged. Agents never repeat each other's part.
+                  </p>
+                  <div className="flex items-center justify-between px-1">
+                    <span className="t-micro text-gray-500">Agents</span>
+                    <div className="flex items-center gap-1">
+                      <button aria-label="Fewer agents" disabled={swarm.agents <= SWARM_MIN_AGENTS} onClick={() => setSwarm(activeConvId, { ...swarm, agents: swarm.agents - 1 })} className="px-1.5 rounded text-gray-500 hover:bg-gray-500/10 disabled:opacity-30">−</button>
+                      <span className="lu-hud-num w-4 text-center t-micro text-cyan-500 dark:text-cyan-400" data-testid="swarm-agents">{swarm.agents}</span>
+                      <button aria-label="More agents" disabled={swarm.agents >= SWARM_MAX_AGENTS} onClick={() => setSwarm(activeConvId, { ...swarm, agents: swarm.agents + 1 })} className="px-1.5 rounded text-gray-500 hover:bg-gray-500/10 disabled:opacity-30">+</button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-0.5">
+                    {SWARM_MISSIONS.map((m) => (
+                      <button
+                        key={m.id}
+                        title={m.line}
+                        aria-pressed={swarm.mission === m.id}
+                        onClick={() => setSwarm(activeConvId, { ...swarm, mission: m.id })}
+                        className={`px-1.5 py-1 rounded text-left t-micro transition-colors ${swarm.mission === m.id ? 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-white/[0.04]'}`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="px-1 pt-1 t-micro text-gray-400">Models (optional). Agents take turns using them; the first one plans and merges. None ticked: this chat's model does everything.</p>
+                  {groupChatCandidates(models).map((m) => {
+                    const picked = swarm.models.includes(m.name)
+                    const place = swarm.models.indexOf(m.name) + 1
+                    return (
+                      <button
+                        key={m.name}
+                        data-testid="swarm-model"
+                        onClick={() => setSwarm(activeConvId, { ...swarm, models: picked ? swarm.models.filter((x) => x !== m.name) : [...swarm.models, m.name] })}
+                        className={`w-full flex items-center gap-1.5 px-1.5 py-1 rounded text-left transition-colors ${picked ? 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-white/[0.04]'}`}
+                      >
+                        <span className="lu-hud-num w-3 shrink-0 t-micro">{picked ? place : ''}</span>
+                        <span className="flex-1 min-w-0 truncate t-micro" title={displayModelName(m.name)}>{displayModelName(m.name)}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </PluginRow>
+
+            {/* Group chat is replaced by Swarm. A chat that was a group
+                before keeps this row, so the group can still be changed or
+                turned off. */}
+            {isGroupActive && (
             <PluginRow
               testId="plugins-group"
               icon={Users}
@@ -562,6 +639,7 @@ export function PluginsDropdown({
                 </div>
               )}
             </PluginRow>
+            )}
             </div>
 
           </div>

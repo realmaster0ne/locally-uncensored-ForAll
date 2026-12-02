@@ -84,6 +84,7 @@ pub mod os_trash;
 pub mod mlx_snapshot;
 pub mod music;
 pub mod plugin_rea;
+pub mod memory_snapshots;
 // What a phone must not run, and the check in front of every command.
 pub mod mobile_guard;
 // Secure storage, the save picker and the memory warning of a phone.

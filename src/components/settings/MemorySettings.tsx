@@ -1,3 +1,4 @@
+import { MemorySnapshots } from './MemorySnapshots'
 import { useState, useRef, useEffect } from 'react'
 import { Brain, Download, Upload, Trash2, Search, Plus, X, Check, Pencil, Zap, FileJson, Archive, Sparkles, Pin, Send } from 'lucide-react'
 import { useMemoryStore, effectiveMemoryBudget, memoryContextCeiling, describeMemoryImport, memoryCharLimit, MEMORY_CHARS_MIN, MEMORY_CHARS_MAX, MEMORY_TOKEN_BUDGET_MAX } from '../../stores/memoryStore'
@@ -805,6 +806,8 @@ function MemorySettingsPanel() {
       {importMsg && (
         <p className="text-[0.6rem] text-gray-500 dark:text-gray-400 px-0.5">{importMsg}</p>
       )}
+
+      <MemorySnapshots />
     </div>
   )
 }

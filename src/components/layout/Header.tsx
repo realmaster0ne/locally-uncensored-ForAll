@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { yieldSilentLocalRuns } from '../../lib/silent-runs'
 import { usePopoverPlatz } from '../../hooks/usePopoverPlatz'
-import { Menu, Loader2, Sun, Moon, RefreshCw, X, MoreVertical } from 'lucide-react'
+import { Menu, Loader2, Sun, Moon, RefreshCw, X, MoreVertical, Orbit } from 'lucide-react'
+import { useDeckStore } from '../../stores/deckStore'
 import { useUIStore } from '../../stores/uiStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useChatStore } from '../../stores/chatStore'
@@ -553,6 +554,18 @@ export function Header() {
             the one-time cloud onboarding. */}
         <CloudSwitch />
         <DownloadBadge />
+
+        {/* Nebula Deck (fork addition): the touch desktop is a mode on top
+            of the app, switched here. */}
+        <button
+          onClick={() => useDeckStore.getState().setOpen(true)}
+          className="p-1 rounded-md text-gray-500 hover:text-cyan-500 dark:hover:text-cyan-300 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
+          title="Nebula Deck (touch desktop)"
+          aria-label="Open Nebula Deck"
+          data-testid="open-nebula-deck"
+        >
+          <Orbit size={14} />
+        </button>
 
         <button
           onClick={toggleTheme}

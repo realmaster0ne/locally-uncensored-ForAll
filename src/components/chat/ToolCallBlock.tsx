@@ -1,3 +1,4 @@
+import { usePermissionStore } from '../../stores/permissionStore'
 import { useState, useEffect, memo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Search, Globe, BookOpenText, AppWindowMac as AppWindow, FileText, FileEdit, Terminal, Image, Film, Loader2, Check, X, Clock, AlertCircle, FolderOpen, Monitor, GitBranch, GitCommitHorizontal, GitPullRequest, FlaskConical, History, Users, Database, Download, Square } from 'lucide-react'
@@ -695,6 +696,22 @@ A user 2026-06-07 fix this lived inside the collapsed details, so a
                       className="flex items-center gap-1 px-2.5 py-1 rounded t-micro text-gray-700 dark:text-gray-200 border border-gray-300 dark:border-white/15 hover:bg-gray-100 dark:hover:bg-white/[0.06] transition-colors"
                     >
                       Always allow <code className="font-mono">{alwaysRule}</code> here
+                    </button>
+                  )}
+                  {/* Fork addition: a yes that sticks, for every tool but the
+                      shell (which has its per-command rule above). */}
+                  {!isShell && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        usePermissionStore.getState().setToolOverride(toolCall.toolName, 'auto')
+                        onApprove()
+                      }}
+                      data-testid="approve-always-tool"
+                      title="Approves this call, and from now on this tool runs without asking. You can change it in Settings → Permissions."
+                      className="flex items-center gap-1 px-2.5 py-1 rounded t-micro text-gray-700 dark:text-gray-200 border border-gray-300 dark:border-white/15 hover:bg-gray-100 dark:hover:bg-white/[0.06] transition-colors"
+                    >
+                      Always allow
                     </button>
                   )}
                   <button

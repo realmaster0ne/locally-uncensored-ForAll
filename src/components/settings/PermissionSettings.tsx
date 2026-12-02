@@ -1,4 +1,6 @@
 import { usePermissionStore } from '../../stores/permissionStore'
+import { useSettingsStore } from '../../stores/settingsStore'
+import { PERMISSION_PROFILES, applyProfile, profileOf } from '../../lib/permission-profiles'
 import type { ToolCategory, PermissionLevel } from '../../api/mcp/types'
 import { FolderOpen, Terminal, Monitor, Globe, Cpu, Image, Film, GitBranch, Plug, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
@@ -85,13 +87,49 @@ const LEVEL_OPTIONS: { value: PermissionLevel; label: string }[] = [
 ]
 
 export function PermissionSettings() {
-  const { globalPermissions, setGlobalPermission, resetToDefaults } = usePermissionStore()
+  const { globalPermissions, setGlobalPermission, resetToDefaults, perToolOverrides, clearToolOverride } = usePermissionStore()
+  const updateSettings = useSettingsStore((s) => s.updateSettings)
+  const profile = profileOf(globalPermissions)
   const computerEnabled = useComputerStore((s) => s.enabled)
   const setComputerEnabled = useComputerStore((s) => s.setEnabled)
   const alwaysAllowed = useComputerStore((s) => s.alwaysAllowed)
 
   return (
     <div className="space-y-2">
+      {/* Fork addition: one switch for the whole ladder (lib/permission-profiles). */}
+      <div className="mb-3 space-y-1.5" data-testid="permission-profile">
+        <div className="flex gap-1 p-0.5 rounded-lg bg-gray-100 dark:bg-white/5" role="radiogroup" aria-label="Permission level">
+          {PERMISSION_PROFILES.map((p) => (
+            <button
+              key={p.id}
+              role="radio"
+              aria-checked={profile === p.id}
+              data-testid={`permission-profile-${p.id}`}
+              onClick={() => applyProfile(p.id, {
+                setGlobalPermission,
+                perToolOverrides,
+                clearToolOverride,
+                setCodexDefaultMode: (m) => updateSettings({ codexDefaultMode: m }),
+              })}
+              className={`flex-1 px-2 py-1.5 rounded text-[0.65rem] font-medium transition-colors ${
+                profile === p.id
+                  ? p.id === 'full'
+                    ? 'bg-red-500/15 text-red-400'
+                    : p.id === 'limited'
+                      ? 'bg-green-500/15 text-green-400'
+                      : 'bg-blue-500/15 text-blue-400'
+                  : 'text-gray-500 hover:text-gray-300'
+              }`}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+        <p className="text-[0.6rem] text-gray-500">
+          {profile ? PERMISSION_PROFILES.find((p) => p.id === profile)!.line : 'Custom: your own mix below.'}
+          {' '}When a tool asks, “Always allow” on its card keeps it from asking again.
+        </p>
+      </div>
       <p className="text-[0.6rem] text-gray-500 mb-3">
         Control what the Agent can access. Per-category permissions apply to all tools in that category.
       </p>

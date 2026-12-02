@@ -42,7 +42,8 @@ let convId = ''
 beforeEach(() => {
   localStorage.clear()
   useNeuronsHint.setState({ menuOpened: false, neuronsOnce: false })
-  useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, appMode: 'local' }, personas: [...BUILT_IN_PERSONAS] })
+  // Fork: REA is on by default now; this suite starts from everything off.
+  useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, appMode: 'local', reaPluginEnabled: false }, personas: [...BUILT_IN_PERSONAS] })
   useModelStore.setState({ models: [textModel('walt'), textModel('baron')], activeModel: 'walt' })
   useChatStore.setState({ conversations: [], activeConversationId: null })
   convId = useChatStore.getState().createConversation('walt', '')
@@ -65,7 +66,7 @@ describe('every plugin row has the switch at its right end', () => {
   for (const s of SURFACES) {
     it(`${s.name}: every row, one look, all closed while off`, async () => {
       openMenu(s.props)
-      const ids = ['neurons', 'caveman', 'persona', 'group', ...(s.props.agentTools ? ['rea'] : [])]
+      const ids = ['neurons', 'caveman', 'persona', 'swarm', ...(s.props.agentTools ? ['rea'] : [])]
       if (s.props.agentTools) await screen.findByTestId('plugins-rea')
       const looks = new Set<string>()
       for (const id of ids) {
@@ -84,7 +85,7 @@ describe('every plugin row has the switch at its right end', () => {
     openMenu()
     const list = row('caveman').parentElement!
     expect(list.className).toContain('divide-y')
-    for (const id of ['neurons', 'caveman', 'persona', 'group']) {
+    for (const id of ['neurons', 'caveman', 'persona', 'swarm']) {
       expect(row(id).className).not.toMatch(/\bborder\b|rounded|shadow/)
     }
   })
@@ -116,10 +117,10 @@ describe('every plugin row has the switch at its right end', () => {
     expect(body('persona')).toBeNull()
   })
 
-  it('Persona and Group chat without an open chat: grey, the reason on the switch, the row one line', () => {
+  it('Persona and Swarm without an open chat: grey, the reason on the switch, the row one line', () => {
     useChatStore.setState({ activeConversationId: null })
     openMenu()
-    for (const [id, why] of [['persona', PERSONA_NO_CHAT_REASON], ['group', GROUP_NO_CHAT_REASON]]) {
+    for (const [id, why] of [['persona', PERSONA_NO_CHAT_REASON], ['swarm', GROUP_NO_CHAT_REASON]]) {
       const sw = switchOf(id) as HTMLButtonElement
       expect(sw.disabled).toBe(true)
       expect(sw.title).toBe(why)
@@ -127,24 +128,32 @@ describe('every plugin row has the switch at its right end', () => {
     }
   })
 
-  it('Group chat: on opens the list, off ends the group', () => {
+  // Fork: Swarm replaced Group chat in the menu.
+  it('Swarm: on opens its settings, off ends it', () => {
     openMenu()
-    fireEvent.click(switchOf('group'))
-    expect(screen.getAllByTestId('group-participant')).toHaveLength(2)
-    for (const m of ['walt', 'baron']) fireEvent.click(within(body('group')!).getByRole('button', { name: m }))
-    expect(conversation().groupModels).toEqual(['walt', 'baron'])
-    fireEvent.click(switchOf('group'))
-    expect(conversation().groupModels ?? []).toEqual([])
-    expect(body('group')).toBeNull()
+    expect(screen.queryByTestId('plugins-group')).toBeNull()
+    fireEvent.click(switchOf('swarm'))
+    expect(conversation().swarm).toEqual({ models: [], agents: 4, mission: 'general' })
+    fireEvent.click(screen.getByRole('button', { name: 'More agents' }))
+    expect(conversation().swarm?.agents).toBe(5)
+    fireEvent.click(screen.getByRole('button', { name: 'Research' }))
+    expect(conversation().swarm?.mission).toBe('research')
+    const picks = screen.getAllByTestId('swarm-model')
+    expect(picks).toHaveLength(2)
+    fireEvent.click(picks[1])
+    expect(conversation().swarm?.models).toEqual(['baron'])
+    fireEvent.click(switchOf('swarm'))
+    expect(conversation().swarm).toBeUndefined()
+    expect(body('swarm')).toBeNull()
   })
 
-  it('Group chat switched on with nobody picked is off again after the menu closed', () => {
+  it('a chat that was a group before keeps its group row, so it can be turned off', () => {
+    useChatStore.getState().setGroupModels(convId, ['walt', 'baron'])
     openMenu()
-    fireEvent.click(switchOf('group'))
     expect(switchOf('group').getAttribute('aria-pressed')).toBe('true')
-    fireEvent.click(screen.getByRole('button', { name: /Plugins/ }))
-    fireEvent.click(screen.getByRole('button', { name: /Plugins/ }))
-    expect(switchOf('group').getAttribute('aria-pressed')).toBe('false')
+    expect((switchOf('swarm') as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(switchOf('group'))
+    expect(conversation().groupModels ?? []).toEqual([])
   })
 
   it('Neurons and REA open their lines under the row while on', async () => {

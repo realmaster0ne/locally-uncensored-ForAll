@@ -138,6 +138,19 @@ pub struct EngineTuning {
     /// here (`neuron::control_vector_for`).
     #[serde(skip)]
     pub control_vector: Option<String>,
+    /// Speculative decoding (fork addition): "off" (default, nothing passed),
+    /// "ngram" (`--spec-type ngram-mod`: guesses the next tokens from text
+    /// already in the context, needs no second model, helps most when the
+    /// answer repeats the prompt such as code edits), or "draft" (a small
+    /// model of the same family proposes tokens, `--spec-draft-model`). An
+    /// unknown string is "off".
+    pub spec_mode: String,
+    /// The draft GGUF for `spec_mode = "draft"`. Passed only when it is an
+    /// existing `.gguf` file other than the main model; otherwise ignored.
+    pub draft_model: String,
+    /// Most tokens the draft proposes per step (`--spec-draft-n-max`).
+    /// 0 = llama.cpp's default. Clamped to 64.
+    pub draft_max: u32,
 }
 
 impl Default for EngineTuning {
@@ -156,6 +169,9 @@ impl Default for EngineTuning {
             plan_cpu_ffn: 0,
             plan_cache_ram_mib: None,
             control_vector: None,
+            spec_mode: "off".into(),
+            draft_model: String::new(),
+            draft_max: 0,
         }
     }
 }
@@ -969,7 +985,41 @@ pub(crate) fn server_args(
         args.push("--control-vector".into());
         args.push(path.clone());
     }
+    args.extend(speculative_args(model_path, tuning, ngl_on_card(&args)));
     args
+}
+
+/// The speculative decoding flags for a start (fork addition), empty when it
+/// is off or the draft model is unusable. Kept apart from `server_args` so
+/// the default argv, and every test that pins it, stays exactly as it was.
+pub(crate) fn speculative_args(model_path: &str, tuning: &EngineTuning, on_card: bool) -> Vec<String> {
+    match tuning.spec_mode.as_str() {
+        "ngram" => vec!["--spec-type".into(), "ngram-mod".into()],
+        "draft" => {
+            let draft = tuning.draft_model.trim();
+            let usable = !draft.is_empty()
+                && draft.to_ascii_lowercase().ends_with(".gguf")
+                && Path::new(draft) != Path::new(model_path)
+                && Path::new(draft).is_file();
+            if !usable {
+                return Vec::new();
+            }
+            let mut out: Vec<String> = vec![
+                "--spec-draft-model".into(),
+                draft.into(),
+                // A draft is small: all of it on the card when the main model
+                // uses the card at all, none of it when the start is CPU-only.
+                "--spec-draft-ngl".into(),
+                if on_card { "all".into() } else { "0".into() },
+            ];
+            if tuning.draft_max > 0 {
+                out.push("--spec-draft-n-max".into());
+                out.push(tuning.draft_max.min(64).to_string());
+            }
+            out
+        }
+        _ => Vec::new(),
+    }
 }
 
 /// Whether an argv puts any layer on the card.
@@ -7160,6 +7210,43 @@ mod tests {
         );
     }
 
+    #[test]
+    fn speculative_decoding_is_off_unless_asked_and_checks_the_draft() {
+        let base = server_args("/m.gguf", &EngineTuning::default(), 8127, None, None, None, false);
+        assert!(!base.iter().any(|a| a.starts_with("--spec")), "{base:?}");
+
+        let ngram = server_args("/m.gguf", &EngineTuning { spec_mode: "ngram".into(), ..Default::default() }, 8127, None, None, None, false);
+        assert!(ngram.windows(2).any(|w| w[0] == "--spec-type" && w[1] == "ngram-mod"), "{ngram:?}");
+
+        let junk = server_args("/m.gguf", &EngineTuning { spec_mode: "rm -rf".into(), ..Default::default() }, 8127, None, None, None, false);
+        assert_eq!(junk, base, "an unknown mode passes nothing");
+
+        let missing = EngineTuning { spec_mode: "draft".into(), draft_model: "/nowhere/d.gguf".into(), ..Default::default() };
+        assert!(speculative_args("/m.gguf", &missing, true).is_empty(), "a missing draft file is ignored");
+
+        let dir = std::env::temp_dir().join(format!("lu-draft-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let draft = dir.join("small.gguf");
+        std::fs::write(&draft, b"GGUF").unwrap();
+        let not_gguf = dir.join("small.bin");
+        std::fs::write(&not_gguf, b"x").unwrap();
+        let path = draft.to_string_lossy().into_owned();
+
+        let wrong_ext = EngineTuning { spec_mode: "draft".into(), draft_model: not_gguf.to_string_lossy().into_owned(), ..Default::default() };
+        assert!(speculative_args("/m.gguf", &wrong_ext, true).is_empty());
+        let same = EngineTuning { spec_mode: "draft".into(), draft_model: path.clone(), ..Default::default() };
+        assert!(speculative_args(&path, &same, true).is_empty(), "the main model is not its own draft");
+
+        let ok = EngineTuning { spec_mode: "draft".into(), draft_model: path.clone(), draft_max: 500, ..Default::default() };
+        assert_eq!(
+            speculative_args("/m.gguf", &ok, true),
+            vec!["--spec-draft-model".to_string(), path.clone(), "--spec-draft-ngl".into(), "all".into(), "--spec-draft-n-max".into(), "64".into()]
+        );
+        let cpu = speculative_args("/m.gguf", &EngineTuning { draft_max: 0, ..ok }, false);
+        assert_eq!(cpu, vec!["--spec-draft-model".to_string(), path, "--spec-draft-ngl".into(), "0".into()]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// E1 (3.0.9): every option LU hands the bundled llama.cpp, checked
     /// against the option list of the pinned tag. b11960 dropped `--mlock`
     /// and `--no-mmap`, and an option the server does not know ends it before
@@ -7192,7 +7279,20 @@ mod tests {
             control_vector: Some("/cv.gguf".into()),
             ..Default::default()
         };
+        let draft_dir = std::env::temp_dir().join(format!("lu-draft-flags-{}", std::process::id()));
+        std::fs::create_dir_all(&draft_dir).unwrap();
+        let draft_file = draft_dir.join("draft.gguf");
+        std::fs::write(&draft_file, b"GGUF").unwrap();
+        let drafted = EngineTuning {
+            spec_mode: "draft".into(),
+            draft_model: draft_file.to_string_lossy().into_owned(),
+            draft_max: 16,
+            ..Default::default()
+        };
+        let ngram = EngineTuning { spec_mode: "ngram".into(), ..Default::default() };
         let mut argvs = vec![
+            server_args("/m.gguf", &drafted, 8127, None, None, None, false),
+            server_args("/m.gguf", &ngram, 8127, None, None, None, false),
             server_args("/m/qwen.gguf", &everything, 8127, Some("/slots"), Some("/m/qwen.mmproj.gguf"), None, true),
             server_args("/m.gguf", &EngineTuning::default(), 8127, None, None, None, false),
             build_embed_args("/e.gguf", 8128),

@@ -120,6 +120,7 @@ export function ProviderSettings() {
     openaiEntries, addOpenAIEntry, updateOpenAIEntry, setOpenAIEntryApiKey,
   } = useProviderStore()
   const [dropdownOpen, setDropdownOpen] = useState(false)
+  const [presetFilter, setPresetFilter] = useState('')
   const dropdownRef = useRef<HTMLDivElement>(null)
   const dropdown = usePopoverPlatz(dropdownRef, dropdownOpen, { deckel: 224 })
   const [testing, setTesting] = useState<ProviderId | null>(null)
@@ -586,8 +587,14 @@ export function ProviderSettings() {
   }
 
   // Group presets for the "Add provider" dropdown
-  const localPresets = PROVIDER_PRESETS.filter(p => p.isLocal)
-  const cloudPresets = PROVIDER_PRESETS.filter(p => !p.isLocal)
+  // The list is long (30+ backends), so the dropdown has a filter box. The
+  // Custom row always stays, so an unlisted API can be added by hand.
+  const presetQuery = presetFilter.trim().toLowerCase()
+  const matchesPresetQuery = (p: typeof PROVIDER_PRESETS[0]) =>
+    !presetQuery || p.id === 'custom-openai' ||
+    p.name.toLowerCase().includes(presetQuery) || p.baseUrl.toLowerCase().includes(presetQuery)
+  const localPresets = PROVIDER_PRESETS.filter(p => p.isLocal && matchesPresetQuery(p))
+  const cloudPresets = PROVIDER_PRESETS.filter(p => !p.isLocal && matchesPresetQuery(p))
 
   const noBackend = enabledProviderIds.length === 0 && !openaiEntries.some((e) => e.enabled)
 
@@ -957,7 +964,7 @@ export function ProviderSettings() {
       {/* Add Provider Dropdown */}
       <div className="relative">
         <button
-          onClick={() => setDropdownOpen(!dropdownOpen)}
+          onClick={() => { setPresetFilter(''); setDropdownOpen(!dropdownOpen) }}
           className="w-full flex items-center justify-center gap-1.5 px-2 py-1 rounded bg-white/5 border border-white/8 text-[0.65rem] text-gray-500 hover:text-gray-300 hover:border-white/15 transition-colors"
         >
           <Plus size={10} />
@@ -974,8 +981,19 @@ export function ProviderSettings() {
             mit 5,02:1. */}
         {dropdownOpen && (
           <div ref={dropdownRef} style={dropdown.style} className={`absolute z-50 w-full lu-elevated rounded-lg overflow-y-auto scrollbar-thin ${dropdown.nachOben ? 'bottom-full mb-1' : 'top-full mt-1'}`}>
+            <div className="sticky top-0 z-10 p-1.5 lu-elevated border-b border-white/[0.06]">
+              <input
+                type="search"
+                autoFocus
+                value={presetFilter}
+                onChange={(e) => setPresetFilter(e.target.value)}
+                placeholder="Search providers…"
+                aria-label="Search providers"
+                className="w-full px-2 py-1 rounded bg-white/5 border border-white/8 text-[0.65rem] text-gray-300 placeholder:text-gray-600 focus:outline-none focus:border-white/20"
+              />
+            </div>
             {/* Local group */}
-            <div className="px-2.5 py-1 text-[0.5rem] uppercase tracking-wider text-gray-600 font-semibold">Local</div>
+            {localPresets.length > 0 && <div className="px-2.5 py-1 text-[0.5rem] uppercase tracking-wider text-gray-600 font-semibold">Local</div>}
             {localPresets.map(preset => {
               const isActive = (enabledProviderIds.includes(preset.providerId) &&
                 (preset.providerId !== 'openai' || providers.openai.name === preset.name)) ||

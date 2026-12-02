@@ -915,6 +915,10 @@ pub fn run() {
             commands::plugin_rea::mcp_child_path,
             commands::plugin_rea::plugin_rea_fetch,
             commands::plugin_rea::plugin_rea_guard,
+            // Fork: dated memory snapshots (commands/memory_snapshots.rs).
+            commands::memory_snapshots::memory_snapshot_write,
+            commands::memory_snapshots::memory_snapshot_list,
+            commands::memory_snapshots::memory_snapshot_read,
             commands::shell::shell_execute,
             commands::shell::shell_execute_cancel,
             // Filesystem
