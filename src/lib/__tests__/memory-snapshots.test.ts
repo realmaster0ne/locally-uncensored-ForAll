@@ -62,6 +62,62 @@ describe('memory snapshots', () => {
     expect(await memoryPersistence.getItem(MEMORY_KEY)).toBe(before)
   })
 
+  it('refuses a file that is JSON but no memory store, and leaves everything as it was', async () => {
+    const b = fakeBackend()
+    memoryPersistence.setItem(MEMORY_KEY, blob(['mine']))
+    const rehydrate = vi.spyOn(useMemoryStore.persist, 'rehydrate').mockResolvedValue()
+    rehydrate.mockClear()
+    for (const [i, bad] of ['{"n":1}', '[]', 'null', '"text"', '{"state":[]}', '{"state":null}'].entries()) {
+      const name = `memory-20261201-07000${i}-000.json`
+      b.files.set(name, bad)
+      const files = b.files.size
+      await expect(restoreMemorySnapshot(name, b)).rejects.toThrow('not a memory backup')
+      // No copy "of before the restore" either: there was no restore.
+      expect(b.files.size).toBe(files)
+    }
+    expect(await memoryPersistence.getItem(MEMORY_KEY)).toBe(blob(['mine']))
+    expect(rehydrate).not.toHaveBeenCalled()
+  })
+
+  it('after a restore the memories that came back get their search vectors again', async () => {
+    const b = fakeBackend()
+    memoryPersistence.setItem(MEMORY_KEY, blob(['now']))
+    const name = await b.write(blob(['then']))
+    vi.spyOn(useMemoryStore.persist, 'rehydrate').mockResolvedValue()
+    // An embedding run that takes as long as the test lets it.
+    let finish: (n: number) => void = () => {}
+    let finished = false
+    const ensure = vi.fn(() => new Promise<number>((resolve) => { finish = (n) => { finished = true; resolve(n) } }))
+    const before = useMemoryStore.getState().ensureMemoryEmbeddings
+    useMemoryStore.setState({ ensureMemoryEmbeddings: ensure })
+    try {
+      await restoreMemorySnapshot(name, b)
+      await new Promise((r) => setTimeout(r, 0))
+      expect(ensure).toHaveBeenCalledTimes(1)
+      // In the background: the restore is over while the embedding still runs.
+      expect(finished).toBe(false)
+      finish(1)
+    } finally {
+      useMemoryStore.setState({ ensureMemoryEmbeddings: before })
+    }
+  })
+
+  it('a failing embedding run does not undo or fail the restore', async () => {
+    const b = fakeBackend()
+    memoryPersistence.setItem(MEMORY_KEY, blob(['now']))
+    const name = await b.write(blob(['then']))
+    vi.spyOn(useMemoryStore.persist, 'rehydrate').mockResolvedValue()
+    const before = useMemoryStore.getState().ensureMemoryEmbeddings
+    useMemoryStore.setState({ ensureMemoryEmbeddings: async () => { throw new Error('no embedding model') } })
+    try {
+      await expect(restoreMemorySnapshot(name, b)).resolves.toBeUndefined()
+      await new Promise((r) => setTimeout(r, 0))
+      expect(await memoryPersistence.getItem(MEMORY_KEY)).toBe(blob(['then']))
+    } finally {
+      useMemoryStore.setState({ ensureMemoryEmbeddings: before })
+    }
+  })
+
   it('reads dates, counts and fingerprints', () => {
     expect(snapshotDate('memory-20261201-061530-123.json')?.getMinutes()).toBe(15)
     expect(snapshotDate('nope.json')).toBeNull()

@@ -4,6 +4,13 @@
 //
 // Installed once per bundle version: a skill the user turns off stays off, and
 // one the user removes is not put back.
+//
+// The mark of that lives in the skill store itself (`reaBundle`). It used to
+// be a key of its own, which no backup carried. After a lost WebView profile
+// the start installed the packs and set the mark, then the restore put the
+// skills of the backup back over them. With a backup from before the packs,
+// the packs were gone and the mark said they were installed, for good. Kept in
+// the store, the mark comes back with exactly the skills it describes.
 
 import { parseSkillMd, useSkillStore } from '../../stores/skillStore'
 
@@ -22,16 +29,25 @@ export function bundledReaSkills(files: Record<string, string> = FILES): { name:
 }
 
 /** Install the bundled packs that are new since the last bundle. Returns how many were added. */
-export function seedReaSkills(storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage, files?: Record<string, string>): number {
-  let seen: string | null = null
-  try { seen = storage.getItem(SEEDED_KEY) } catch { /* private window */ }
-  if (seen === REA_SKILLS_BUNDLE) return 0
+export function seedReaSkills(storage: Pick<Storage, 'getItem'> = localStorage, files?: Record<string, string>): number {
   const store = useSkillStore.getState()
+  if (store.reaBundle === REA_SKILLS_BUNDLE) return 0
+  const bundled = bundledReaSkills(files)
+  // The mark of an earlier build. It is believed only while one of the packs
+  // is still there: a start that carries the mark and none of the 26 is the
+  // lost install described above, and it gets the packs back.
+  let legacy: string | null = null
+  try { legacy = storage.getItem(SEEDED_KEY) } catch { /* private window */ }
+  if (store.reaBundle === undefined && legacy === REA_SKILLS_BUNDLE
+    && bundled.some((b) => store.skills.some((x) => x.name === b.name))) {
+    useSkillStore.setState({ reaBundle: REA_SKILLS_BUNDLE })
+    return 0
+  }
   let added = 0
-  for (const s of bundledReaSkills(files)) {
+  for (const s of bundled) {
     if (store.skills.some((x) => x.name === s.name)) continue
     if (store.addSkill({ ...s, status: 'active', source: 'import' })) added++
   }
-  try { storage.setItem(SEEDED_KEY, REA_SKILLS_BUNDLE) } catch { /* next start tries again */ }
+  useSkillStore.setState({ reaBundle: REA_SKILLS_BUNDLE })
   return added
 }

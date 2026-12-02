@@ -14,6 +14,7 @@ import type { MCPToolDefinition } from '../api/mcp/types'
 import { looksLikeSecret } from './memory-tool'
 import { secretAccessOf } from './secret-paths'
 import { SKILLS_IN_PROMPT, SKILL_BODY_MAX, SKILL_NAME, normaliseSkillName, type Skill } from '../stores/skillStore'
+import { foldReaPacks } from './plugins/rea-skill-fold'
 
 export const SKILL_VIEW = 'skill_view'
 export const SKILL_SAVE = 'skill_save'
@@ -81,7 +82,8 @@ export function runSkillSave(args: Record<string, unknown>, port: SkillPort, con
 /** The prompt section: approved, enabled skills, name and one line each. Empty without skills. */
 export function renderSkillsSection(skills: ReadonlyArray<Pick<Skill, 'name' | 'description'>>): string {
   if (!skills.length) return ''
-  const list = skills.slice(0, SKILLS_IN_PROMPT).map((s) => `- ${s.name}: ${s.description.slice(0, 100)}`)
+  // Fork addition: the bundled REA packs stand behind their index (one line).
+  const list = foldReaPacks(skills, SKILLS_IN_PROMPT).map((s) => `- ${s.name}: ${s.description.slice(0, 100)}`)
   return `\n\nSkills the user approved. When one fits the task, read it with skill_view first and follow it:\n${list.join('\n')}`
 }
 
