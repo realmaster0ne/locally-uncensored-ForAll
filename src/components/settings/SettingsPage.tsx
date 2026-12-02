@@ -70,6 +70,7 @@ import { MCPServerSettings } from './MCPServerSettings'
 import { WorkflowList } from '../agents/WorkflowList'
 import { WorkflowBuilder } from '../agents/WorkflowBuilder'
 import { useUpdateStore, isNewerVersion } from '../../stores/updateStore'
+import { selfUpdatesEnabled } from '../../lib/self-updates'
 import { useReleaseNotesStore } from '../../stores/releaseNotesStore'
 import { releaseNoteFor } from '../../lib/release-notes'
 import { timeAgo } from '../../lib/time-ago'
@@ -2792,6 +2793,24 @@ export function UpdateSection() {
   const displayLatestVersion = latestIsActuallyNewer ? latestVersion : null
   const showUpdate = updateAvailable && latestIsActuallyNewer
   const reopenReleaseNotes = useReleaseNotesStore((s) => s.reopen)
+
+  // Fork: this build does not update itself (lib/self-updates.ts). The
+  // section says so instead of offering a check that would ask nobody.
+  if (!selfUpdatesEnabled()) {
+    return (
+      <Section title="Updates">
+        <div className="space-y-2 py-2" data-testid="self-updates-off">
+          <div className="flex items-center justify-between">
+            <span className="text-[0.65rem] text-gray-500">Current Version</span>
+            <span className="text-[0.65rem] text-gray-300 font-mono">v{currentVersion}</span>
+          </div>
+          <p className="text-[0.6rem] text-gray-500 leading-relaxed">
+            This build does not update itself. A new version is a build you install, so a release of the original app cannot replace this one.
+          </p>
+        </div>
+      </Section>
+    )
+  }
 
   return (
     <Section title="Updates">
