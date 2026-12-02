@@ -109,6 +109,14 @@ export const STORE_KEYS = [
   // (lib/chat-rescue.ts). Without it a lost storage brought the hint back
   // for chats the user had already said no to.
   'lu-chat-rescue-hint-dismissed',
+  // Fork additions that live in plain localStorage keys of their own, outside
+  // src/stores, so the test that walks src/stores cannot see them. After a
+  // lost WebView profile the cosmic look was back on for a user who had
+  // switched it off, and the cards of the Nebula Deck stood where they started.
+  //   lu-cosmic-backdrop      'on' or 'off' (stores/deckStore.ts)
+  //   lu-nebula-deck-layout   where each card of the deck stands (deck/holodeck.ts)
+  // Guard: src/lib/__tests__/store-backup-covers-the-fork.test.ts
+  'lu-cosmic-backdrop', 'lu-nebula-deck-layout',
   // Round 3 (M8). Found missing by the review: the text of the backup says
   // "chats and settings", and these did not come back.
   //   lu-mobile-remote            the chats held with a paired desktop, on
