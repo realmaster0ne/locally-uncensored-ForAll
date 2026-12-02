@@ -16,7 +16,7 @@
 // The core orb in the middle pulls every module back into orbit.
 
 import { DECK_CSS } from './holodeck-css'
-import { createSky } from './sky'
+import { createCosmicSky, orbitSvg } from './cosmic-sky'
 
 export type DeckKind = 'rings' | 'radar' | 'bars' | 'helix' | 'orbits' | 'hex' | 'clock' | 'pulse'
 
@@ -131,17 +131,6 @@ function art(kind: DeckKind): string {
   }
 }
 
-/** The core orb's rings. `coreR` is the bright centre's radius in a 200 box. */
-export function orbSvg(coreR = 30): string {
-  return `<svg viewBox="0 0 200 200" aria-hidden="true">
-    <circle cx="100" cy="100" r="92" class="hd-stroke hd-dash hd-spin-slow"/>
-    <circle cx="100" cy="100" r="74" class="hd-stroke hd-dash2 hd-spin-rev"/>
-    <circle cx="100" cy="100" r="56" class="hd-stroke hd-faint"/>
-    <circle cx="100" cy="100" r="${coreR}" class="hd-core"/>
-    <g class="hd-spin">${Array.from({ length: 24 }, (_, i) => `<line x1="100" y1="2" x2="100" y2="${i % 6 === 0 ? 14 : 8}" class="hd-stroke hd-bright" transform="rotate(${i * 15} 100 100)"/>`).join('')}</g>
-  </svg>`
-}
-
 function hexPts(cx: number, cy: number, r: number): string {
   return Array.from({ length: 6 }, (_, i) => {
     const a = Math.PI / 6 + (i * Math.PI) / 3
@@ -181,7 +170,7 @@ export function mountHoloDeck(root: HTMLElement, opts: DeckOptions): HoloDeck {
   core.className = 'hd-orb'
   core.type = 'button'
   core.setAttribute('aria-label', 'Arrange modules in orbit')
-  core.innerHTML = `${orbSvg()}<span class="hd-orb-label">ORBIT</span>`
+  core.innerHTML = `${orbitSvg()}<span class="hd-orb-label">ORBIT</span>`
   layer.appendChild(core)
 
   const bar = document.createElement('div')
@@ -354,23 +343,25 @@ export function mountHoloDeck(root: HTMLElement, opts: DeckOptions): HoloDeck {
     else if (act === 'exit') opts.onExit?.()
   })
 
-  // Tap ripples
-  function burst(x: number, y: number, hue: number) { if (!reduced) skyPaint.burst(x, y, hue) }
+  // Tap ripples, drawn by the sky.
+  function burst(x: number, y: number, hue: number) { if (!reduced) sky2.burst(x, y, hue) }
 
-  // ── the sky (deck/sky.ts, shared with the page background) ──
-  const skyPaint = createSky(sky)
-  const onMove = (e: PointerEvent) => skyPaint.pointer(e.clientX, e.clientY)
+  // ── the sky ──
+  const sky2 = createCosmicSky(sky)
+  let pointer = { x: 0.5, y: 0.5 }
+  const onMove = (e: PointerEvent) => { pointer = { x: e.clientX / Math.max(1, W), y: e.clientY / Math.max(1, H) } }
   root.addEventListener('pointermove', onMove)
 
   function resize() {
     W = root.clientWidth || W
     H = root.clientHeight || H
-    skyPaint.resize(W, H)
+    sky2.resize(W, H)
   }
   resize()
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(resize) : null
   ro?.observe(root)
-  const drawSky = (t: number) => skyPaint.draw(t)
+
+  function drawSky(t: number) { sky2.draw(t, pointer) }
 
   // ── physics + paint loop ──
   let raf = 0

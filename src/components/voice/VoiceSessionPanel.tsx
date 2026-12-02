@@ -306,10 +306,9 @@ export function VoiceSessionPanel() {
           )}
         </div>
 
-        {/* Under the Start button (fork change): the button comes first, the line that
-            says which model answers reads as its caption. */}
+        {/* Fork: the line about the model stands under the Start button. */}
         {empty && (
-          <p className="mx-auto mt-4 mb-1 max-w-sm text-center t-body leading-relaxed text-gray-500 dark:text-gray-400">
+          <p className="mx-auto mt-3 mb-1 max-w-sm text-center t-body leading-relaxed text-gray-500 dark:text-gray-400">
             {running
               ? 'Just talk. You can speak over the answer at any time.'
               : modelName

@@ -1,0 +1,112 @@
+// @vitest-environment jsdom
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { act, cleanup, render } from '@testing-library/react'
+import { cosmicTitle, titleFontPx } from '../cosmic-title'
+import { COSMIC_CSS } from '../cosmic-css'
+import { CosmicBackdrop } from '../CosmicBackdrop'
+import { COSMIC_KEY, useDeckStore } from '../../../stores/deckStore'
+import { useUIStore } from '../../../stores/uiStore'
+import { orbitSvg } from '../../../deck/cosmic-sky'
+import { ribbonY } from '../../voice/CosmicVoiceWaves'
+import { VoiceWaves } from '../../voice/VoiceWaves'
+
+describe('page orbit title', () => {
+  it('names each page the way the header does', () => {
+    expect(cosmicTitle('chat', false)).toBe('Chat')
+    expect(cosmicTitle('create', false)).toBe('Create')
+    expect(cosmicTitle('voice', false)).toBe('Voice')
+    expect(cosmicTitle('benchmark', false)).toBe('Benchmark')
+    expect(cosmicTitle('models', false)).toBe('Models')
+    expect(cosmicTitle('settings', false)).toBe('Settings')
+  })
+  it('says Compare while A/B Compare holds the chat area', () => {
+    expect(cosmicTitle('chat', true)).toBe('Compare')
+    expect(cosmicTitle('models', true)).toBe('Models')
+  })
+  it('gives long names a smaller label', () => {
+    expect(titleFontPx('Chat')).toBeGreaterThan(titleFontPx('Benchmark'))
+  })
+})
+
+describe('voice ribbons', () => {
+  it('meet at both ends and stay inside their reach', () => {
+    expect(ribbonY(0, 0, 1, 50)).toBeCloseTo(0)
+    expect(ribbonY(1, 3, 2, 50)).toBeCloseTo(0)
+    for (let u = 0; u <= 1; u += 0.05) expect(Math.abs(ribbonY(u, 2, 3.3, 50))).toBeLessThanOrEqual(50)
+  })
+})
+
+describe('cosmic switch', () => {
+  // Node 26 has a localStorage global of its own that is empty without
+  // --localstorage-file and hides jsdom's, so this test brings its own.
+  beforeEach(() => {
+    const mem = new Map<string, string>()
+    vi.stubGlobal('localStorage', { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, v) }, removeItem: (k: string) => { mem.delete(k) }, clear: () => mem.clear() })
+    useDeckStore.setState({ cosmic: true })
+  })
+  afterEach(() => { vi.unstubAllGlobals() })
+  it('remembers being turned off', () => {
+    useDeckStore.getState().setCosmic(false)
+    expect(localStorage.getItem(COSMIC_KEY)).toBe('off')
+    expect(useDeckStore.getState().cosmic).toBe(false)
+  })
+})
+
+describe('cosmic backdrop', () => {
+  afterEach(() => { cleanup(); document.documentElement.classList.remove('dark') })
+
+  it('stays away in the light theme', () => {
+    useDeckStore.setState({ cosmic: true })
+    const view = render(<CosmicBackdrop />)
+    expect(view.queryByTestId('cosmic-backdrop')).toBeNull()
+    expect(document.documentElement.classList.contains('lu-cosmic-on')).toBe(false)
+  })
+
+  it('shows in the dark theme with the page name in the orbit', () => {
+    document.documentElement.classList.add('dark')
+    useDeckStore.setState({ cosmic: true })
+    act(() => { useUIStore.setState({ currentView: 'benchmark' }) })
+    const view = render(<CosmicBackdrop />)
+    const sky = view.getByTestId('cosmic-backdrop')
+    expect(sky.getAttribute('data-title')).toBe('Benchmark')
+    expect(sky.textContent).toContain('Benchmark')
+    expect(document.documentElement.classList.contains('lu-cosmic-on')).toBe(true)
+  })
+
+  it('takes its look back when switched off', () => {
+    document.documentElement.classList.add('dark')
+    useDeckStore.setState({ cosmic: true })
+    const view = render(<CosmicBackdrop />)
+    act(() => { useDeckStore.setState({ cosmic: false }) })
+    expect(view.queryByTestId('cosmic-backdrop')).toBeNull()
+    expect(document.documentElement.classList.contains('lu-cosmic-on')).toBe(false)
+  })
+
+  it('scopes every rule to the switch', () => {
+    const rules = COSMIC_CSS.split('}').map((r) => r.trim()).filter((r) => r.includes('{') && !r.startsWith('@') && !r.startsWith('0%') && !r.startsWith('100%'))
+    for (const r of rules) {
+      const sel = r.slice(0, r.indexOf('{'))
+      expect(sel.includes('html.lu-cosmic-on') || sel.includes('.lu-cosmic-')).toBe(true)
+    }
+  })
+
+  it('draws the same orbit as the deck', () => {
+    expect(orbitSvg()).toContain('hd-core')
+    expect(orbitSvg().match(/<line /g)).toHaveLength(24)
+  })
+})
+
+describe('voice waves face', () => {
+  afterEach(() => { cleanup(); document.documentElement.classList.remove('dark') })
+  it('is cosmic with the cosmic look on, plain otherwise', () => {
+    useDeckStore.setState({ cosmic: true })
+    const plain = render(<VoiceWaves mood="idle" />)
+    expect(plain.getByTestId('voice-waves').getAttribute('data-look')).toBeNull()
+    cleanup()
+    document.documentElement.classList.add('dark')
+    const cosmic = render(<VoiceWaves mood="speaking" />)
+    const el = cosmic.getByTestId('voice-waves')
+    expect(el.getAttribute('data-look')).toBe('cosmic')
+    expect(el.getAttribute('data-mood')).toBe('speaking')
+  })
+})
