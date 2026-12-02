@@ -9,6 +9,7 @@ import { useUIStore } from '../../../stores/uiStore'
 import { orbitSvg } from '../../../deck/cosmic-sky'
 import { ribbonY } from '../../voice/CosmicVoiceWaves'
 import { VoiceWaves } from '../../voice/VoiceWaves'
+import { PersonaCard } from '../../personas/PersonaCard'
 
 describe('page orbit title', () => {
   it('names each page the way the header does', () => {
@@ -108,5 +109,31 @@ describe('voice waves face', () => {
     const el = cosmic.getByTestId('voice-waves')
     expect(el.getAttribute('data-look')).toBe('cosmic')
     expect(el.getAttribute('data-mood')).toBe('speaking')
+  })
+})
+
+describe('persona cards in the cosmic look', () => {
+  afterEach(() => { cleanup() })
+
+  it('share the holo card rules of the Models page, scoped to the switch', () => {
+    expect(COSMIC_CSS).toContain('html.lu-cosmic-on [data-persona-card]')
+    expect(COSMIC_CSS).toContain('html.lu-cosmic-on [data-testid="models-pane"] .lu-tile')
+    // one of six lights per card in turn, through the grid's children
+    for (const h of [190, 300, 160, 35, 265, 215]) expect(COSMIC_CSS).toContain(`--h: ${h};`)
+    expect(COSMIC_CSS).toContain('[data-persona-grid] > :nth-child(6n+1) > [data-persona-card]')
+  })
+
+  it('keeps the active persona marked and the cards still', () => {
+    expect(COSMIC_CSS).toContain('[data-persona-card][aria-pressed="true"]')
+    expect(COSMIC_CSS).toMatch(/\[data-persona-card\] \{ scale: none !important; transform: none !important; \}/)
+    expect(COSMIC_CSS).toMatch(/\[data-persona-grid\] \{ padding:/)
+  })
+
+  it('tags a persona card and says whether it is the active one', () => {
+    const view = render(<PersonaCard name="Coder" icon="Code" isActive onClick={() => {}} />)
+    const card = view.getByRole('button', { name: 'Coder' })
+    expect(card.hasAttribute('data-persona-card')).toBe(true)
+    expect(card.getAttribute('aria-pressed')).toBe('true')
+    expect(card.querySelector('[data-persona-badge]')).not.toBeNull()
   })
 })

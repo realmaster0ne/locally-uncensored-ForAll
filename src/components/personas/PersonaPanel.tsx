@@ -101,6 +101,7 @@ export function PersonaPanel() {
       </div>
 
       <div
+        data-persona-grid
         className={
           'grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2 mb-4 max-h-[300px] overflow-y-auto scrollbar-thin pr-1 transition-opacity ' +
           (personasEnabled ? '' : 'opacity-50 pointer-events-none')
@@ -146,9 +147,10 @@ export function PersonaPanel() {
         ))}
         <button
           onClick={() => { setShowEditor(!showEditor); setEditingId(null) }}
+          data-persona-card
           className="flex flex-col items-center gap-2 p-4 rounded-xl bg-gray-50 dark:bg-white/[0.02] border border-gray-300 dark:border-white/10 hover:border-gray-400 dark:hover:border-white/15 transition-colors cursor-pointer"
         >
-          <div className="w-10 h-10 rounded-lg flex items-center justify-center bg-gray-100 dark:bg-white/5">
+          <div data-persona-badge className="w-10 h-10 rounded-lg flex items-center justify-center bg-gray-100 dark:bg-white/5">
             <Plus size={20} className="text-gray-500" />
           </div>
           <span className="text-xs text-gray-500">Custom</span>
@@ -156,9 +158,10 @@ export function PersonaPanel() {
         <button
           onClick={() => cardFileRef.current?.click()}
           title="Import a character card (PNG or JSON)"
+          data-persona-card
           className="flex flex-col items-center gap-2 p-4 rounded-xl bg-gray-50 dark:bg-white/[0.02] border border-gray-300 dark:border-white/10 hover:border-gray-400 dark:hover:border-white/15 transition-colors cursor-pointer"
         >
-          <div className="w-10 h-10 rounded-lg flex items-center justify-center bg-gray-100 dark:bg-white/5">
+          <div data-persona-badge className="w-10 h-10 rounded-lg flex items-center justify-center bg-gray-100 dark:bg-white/5">
             <Upload size={20} className="text-gray-500" />
           </div>
           <span className="text-xs text-gray-500 text-center leading-tight">Import card</span>
