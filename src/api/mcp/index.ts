@@ -37,3 +37,24 @@ if (isTauri()) {
     if (on !== (before.settings.reaPluginEnabled === true)) syncRea(on)
   })
 }
+
+// Craft Anything (lib/plugins/craft.ts, fork addition): its server runs while
+// its switch under Plugins is on, at the level beside the switch, from the
+// start of the app and on every change of either. A changed level starts the
+// server again at the new one. On a computer only: a phone has no program
+// to start.
+// From the leaf: a test that stands in for api/backend need not know phones.
+import { isMobile } from '../../lib/device-kind'
+import { craftSetting, type CraftAccess } from '../../lib/plugins/craft-tools'
+
+const syncCraft = (on: boolean, access: CraftAccess) =>
+  void import('../../lib/plugins/craft-runtime').then((m) => m.syncCraftPlugin(on, access))
+if (isTauri() && !isMobile()) {
+  const first = craftSetting(useSettingsStore.getState().settings)
+  if (first.on) syncCraft(true, first.access)
+  useSettingsStore.subscribe((state, before) => {
+    const now = craftSetting(state.settings)
+    const was = craftSetting(before.settings)
+    if (now.on !== was.on || (now.on && now.access !== was.access)) syncCraft(now.on, now.access)
+  })
+}

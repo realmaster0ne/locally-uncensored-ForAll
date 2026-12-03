@@ -15,6 +15,10 @@ import type { CavemanMode } from '../../types/settings'
 import { displayModelName } from '../../api/providers/registry'
 import { BetaMark } from '../ui/BetaMark'
 import { isTauri } from '../../api/backend'
+// From the leaf: a test that stands in for api/backend need not know phones.
+import { isMobile } from '../../lib/device-kind'
+import { craftSetting } from '../../lib/plugins/craft-tools'
+import { craftRuns, useCraftRuntime } from '../../lib/plugins/craft-state'
 import { createChatLive, createInChatOf, createSupport, servedWindowOf } from '../../lib/create/chat-switch'
 import { useCreateChatReleased } from '../../lib/create/chat-release'
 import { NeuronPluginRow } from './NeuronPluginRow'
@@ -24,12 +28,20 @@ export function reaInPlugins(desktop: boolean, agentTools: boolean): boolean {
   return desktop && agentTools
 }
 
+/** Whether the Plugins menu carries Craft Anything (fork): where REA is, and
+ *  on a computer only, because a phone has no program to start. */
+export function craftInPlugins(desktop: boolean, phone: boolean, agentTools: boolean): boolean {
+  return desktop && !phone && agentTools
+}
+
 /** The line next to the greyed Create switch in a group chat. */
 export const CREATE_GROUP_REASON = 'Not available in a group chat.'
 
 // REA's row loads in the desktop app only, in a chunk of its own: its name
 // and texts stay out of every bundle a browser opens.
 const ReaPluginRow = lazy(() => import('./ReaPluginRow').then((m) => ({ default: m.ReaPluginRow })))
+// Craft Anything's row (fork), the same way.
+const CraftPluginRow = lazy(() => import('./CraftPluginRow').then((m) => ({ default: m.CraftPluginRow })))
 
 /** A persona switch without an open chat has nothing to hold its state. */
 export const PERSONA_NO_CHAT_REASON = 'Open a chat first: the persona is set per chat.'
@@ -169,11 +181,18 @@ export function PluginsDropdown({
   // only where its tools go: Agent and Code.
   const reaShown = reaInPlugins(isTauri(), agentTools)
   const reaOn = useSettingsStore((s) => s.settings.reaPluginEnabled === true) && reaShown
+  // Craft Anything (lib/plugins/craft.ts, fork): a program on this computer,
+  // and its tools go where REA's go. Its switch is on from the first start,
+  // also where the program is not installed, so the dot follows the server
+  // and not the switch: nothing lights up for a program that is not there.
+  const craftShown = craftInPlugins(isTauri(), isMobile(), agentTools)
+  const craftSwitch = useSettingsStore((s) => craftSetting(s.settings).on)
+  const craftOn = useCraftRuntime((s) => craftRuns(s.phase)) && craftSwitch && craftShown
   // Neurons (3.1.0): steers the local LU Engine, so the desktop app only, and
   // in every surface: Chat, Agent and Code all talk to the same engine.
   const neuronsShown = isTauri()
   const neuronsOn = useSettingsStore((s) => s.settings.neuronsPluginEnabled === true && s.settings.appMode !== 'cloud') && neuronsShown
-  const anyPluginActive = !!(isCavemanActive || isPersonaActive || isGroupActive || swarm || createOn || reaOn || neuronsOn)
+  const anyPluginActive = !!(isCavemanActive || isPersonaActive || isGroupActive || swarm || createOn || reaOn || craftOn || neuronsOn)
 
   // The Neurons hint of 3.1.0 (lib/neurons-hint.ts, remove in 3.1.1).
   const neuronsAvailable = useSettingsStore((s) => s.settings.appMode !== 'cloud') && neuronsShown
@@ -219,6 +238,7 @@ export function PluginsDropdown({
             <div className="flex gap-0.5">
               {createOn && <div data-testid="plugins-dot-create" className="w-1 h-1 rounded-full bg-lu-accent" />}
               {reaOn && <div data-testid="plugins-dot-rea" className="w-1 h-1 rounded-full bg-teal-400" />}
+              {craftOn && <div data-testid="plugins-dot-craft" className="w-1 h-1 rounded-full bg-orange-400" />}
               {neuronsOn && <div data-testid="plugins-dot-neurons" className="w-1 h-1 rounded-full bg-sky-400" />}
               {/* Rosa, nicht mehr Bernstein: die vier Punkte sind Kategorien,
                   keine Zustaende, und Gelb hat hier nie eine Warnung gemeint.
@@ -265,6 +285,9 @@ export function PluginsDropdown({
 
             {/* ── REA, reverse engineering for the agents ────── */}
             {reaShown && <Suspense fallback={null}><ReaPluginRow /></Suspense>}
+
+            {/* ── Craft Anything, how a site or app works (fork) ── */}
+            {craftShown && <Suspense fallback={null}><CraftPluginRow /></Suspense>}
 
             {/* ── Neurons, the neuron tweaker (3.1.0) ─────────── */}
             {neuronsShown && <NeuronPluginRow hint={hint.row} onOpenWindow={() => setMenuOpen(false)} />}

@@ -327,6 +327,7 @@ export const EMBEDDING_ROUTING_THRESHOLD = 15
 
 import type { EmbeddingFn } from '../api/agents/embedding-router'
 import { REA_SERVER_ID, reaToolsFor } from './plugins/rea-tools'
+import { CRAFT_SERVER_ID, craftToolsFor } from './plugins/craft-tools'
 import { SELF_CONTROL_TOOL_NAMES, settingsGateWords } from './settings-tool-names'
 import { WATCHER_TOOL_NAMES, WATCHER_GATE_WORDS } from './watcher-tool-names'
 import { selectToolsByEmbedding } from '../api/agents/embedding-router'
@@ -342,7 +343,8 @@ export function selectRelevantTools(
   permissions: PermissionMap,
   maxTools?: number,
   /** What REA's tools are routed on, when the caller knows the conversation
-   *  (rea-tools reaRoutingText). Falls back to this message alone. */
+   *  (rea-tools reaRoutingText). Falls back to this message alone. Craft
+   *  Anything's tools (fork) are routed on the same text. */
   reaText?: string,
 ): MCPToolDefinition[] {
   const msg = userMessage.toLowerCase()
@@ -372,11 +374,15 @@ export function selectRelevantTools(
   // itself the signal that its tools are wanted: always offer them.
   // REA (lib/plugins/rea-tools.ts) is the exception: its 207 tools would fill
   // a local model's context, so a turn gets the ones its words point at.
+  // Fork: Craft Anything (lib/plugins/craft-tools.ts) is the second one: a
+  // turn whose words are about it gets its tools, any other turn none.
   for (const t of allTools) {
-    if (t.source === 'external' && t.serverId !== REA_SERVER_ID) selectedNames.add(t.name)
+    if (t.source === 'external' && t.serverId !== REA_SERVER_ID && t.serverId !== CRAFT_SERVER_ID) selectedNames.add(t.name)
   }
   const reaNames = allTools.filter((t) => t.serverId === REA_SERVER_ID).map((t) => t.name)
   if (reaNames.length > 0) for (const n of reaToolsFor(reaText ?? userMessage, reaNames)) selectedNames.add(n)
+  const craftTools = allTools.filter((t) => t.serverId === CRAFT_SERVER_ID)
+  if (craftTools.length > 0) for (const n of craftToolsFor(reaText ?? userMessage, craftTools)) selectedNames.add(n)
 
   // A tool the user names verbatim is always offered, builtin or external.
   for (const t of allTools) {

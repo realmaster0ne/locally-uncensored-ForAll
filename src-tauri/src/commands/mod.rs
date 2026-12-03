@@ -84,6 +84,10 @@ pub mod os_trash;
 pub mod mlx_snapshot;
 pub mod music;
 pub mod plugin_rea;
+// Craft Anything as an agent plugin (fork addition): a program the person
+// installed, started by the Rust process. A phone has no such program.
+#[cfg(desktop)]
+pub mod plugin_craft;
 pub mod memory_snapshots;
 // What a phone must not run, and the check in front of every command.
 pub mod mobile_guard;

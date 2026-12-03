@@ -108,6 +108,7 @@ import { useSkillStore } from '../stores/skillStore'
 import type { MCPToolDefinition } from '../api/mcp/types'
 import { TOOL_SEARCH, TOOL_SEARCH_DEF, briefFor, clearUnlockedTools, runToolSearch, withToolSearch } from '../lib/tool-search'
 import { reaRoutingText } from '../lib/plugins/rea-tools'
+import { gateCraftTools } from '../lib/plugins/craft-tools'
 import { generateEmbeddings } from '../api/rag'
 import { truncateToolResult } from '../lib/truncate-tool-result'
 import { toolCallCapMs, raceWithToolTimeout, SHELL_EXECUTE_DEFAULT_TIMEOUT_MS } from '../lib/tool-timeout'
@@ -1712,7 +1713,12 @@ export function useCodex() {
           searchCatalog = codexTools
           // C60: on a turn about LU itself the self-control tools come back
           // past the cap, before C59's skills and tool_search are added.
-          const skilled = withSkillTools(withSelfControlTools(gatedDefs, codexTools, lastUserMsg), codexTools, {
+          // Fork: Craft Anything's tools stay in the list on a turn about
+          // them and leave it on any other (lib/plugins/craft-tools.ts). A
+          // gate after the routing like the two above, because a hosted
+          // model's list comes through the routing whole.
+          const craftGated = gateCraftTools(gatedDefs, reaText)
+          const skilled = withSkillTools(withSelfControlTools(craftGated, codexTools, lastUserMsg), codexTools, {
             skills: useSkillStore.getState().activeSkills().length > 0,
             propose: codexProfile === 'full',
           })
@@ -1923,9 +1929,13 @@ export function useCodex() {
           // prompt, the exact catalog length LongFuncEval says they choke on.
           // `instruction`, not the newest user-role message: same reason as the
           // native path above, steers and nudges are pushed as role 'user'.
-          const hermesTools = gateCreateTools(
+          // Fork: Craft Anything's tools are in this prompt on a turn about
+          // them and on no other (lib/plugins/craft-tools.ts).
+          const hermesTools = gateCraftTools(gateCreateTools(
             toolRegistry.toHermesToolDefs(permissions), instruction, createGateOpened,
-          ).filter(
+          ), reaRoutingText(instruction, (useChatStore.getState().conversations
+            .find((c) => c.id === convId)?.messages ?? [])
+            .filter((m) => m.role === 'user').map((m) => m.content))).filter(
             (t) => {
               const def = toolRegistry.getToolByName(t.name)
               if (!def) return true

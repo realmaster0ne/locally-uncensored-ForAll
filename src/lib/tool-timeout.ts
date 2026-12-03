@@ -17,6 +17,7 @@
  * app (npm install, cargo/gradle) routinely runs minutes; the old 30 s
  * default + 60 s JS cap killed every real build (2026-06-04). */
 import { hasMlx } from './capabilities'
+import { craftCallWaitMs, isCraftTool } from './plugins/craft-tools'
 
 export const SHELL_EXECUTE_DEFAULT_TIMEOUT_MS = 600_000
 
@@ -139,6 +140,10 @@ export function toolCallCapMs(
     return NO_PRACTICAL_CAP_MS
   }
   if (URL_CARD_TOOLS.has(name)) return URL_CARD_CAP_MS
+  // Fork: a Craft Anything call (a site capture, a build command) takes
+  // minutes and is called off by its own client, which also tells the server
+  // (lib/plugins/craft-client). The race here stays behind that.
+  if (isCraftTool(name)) return craftCallWaitMs(args) + 15_000
   if (LONG_RUNNING.has(name)) {
     const own = Number(args?.timeout)
     return Number.isFinite(own) && own > 0 ? own + 15_000 : SHELL_EXECUTE_DEFAULT_TIMEOUT_MS + 15_000

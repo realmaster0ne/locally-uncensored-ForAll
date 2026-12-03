@@ -9,6 +9,7 @@ import { isRecord, asString } from '../types/json-guards'
 import { RETIRED_SEND_WINDOW_DEFAULT } from '../lib/send-window'
 import { normalizeGpuRoles } from '../lib/gpu-roles'
 import { storedTemperature } from '../lib/sampling'
+import { craftSetting } from '../lib/plugins/craft-tools'
 // From the leaf, not api/backend: that one imports this store (madge).
 import { isMacOS } from '../lib/device-kind'
 
@@ -228,6 +229,13 @@ export const useSettingsStore = create<SettingsState>()(
         }
         // REA plugin (3.0.7): only a real true starts a process.
         state.settings.reaPluginEnabled = state.settings.reaPluginEnabled === true
+        // Craft Anything plugin (fork): on unless switched off, so a profile
+        // from before the plugin gets it like a fresh one does. Its level:
+        // a profile without one gets the default, a word LU does not know
+        // the narrowest level.
+        const craft = craftSetting(state.settings)
+        state.settings.craftPluginEnabled = craft.on
+        state.settings.craftPluginAccess = craft.access
         // Neurons plugin (3.1.0): only a real true lets sliders steer.
         state.settings.neuronsPluginEnabled = state.settings.neuronsPluginEnabled === true
         // 3.0.8 (A2): background generations are on unless switched off, and
