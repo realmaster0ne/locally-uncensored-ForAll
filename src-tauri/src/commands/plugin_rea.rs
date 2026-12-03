@@ -500,7 +500,7 @@ mod hopper_tests {
         assert_eq!(none["found"], false);
         let app = dir.join("Hopper Disassembler v4.app");
         std::fs::create_dir_all(&app).unwrap();
-        let found = hopper_status_in(true, &[app.clone()], None);
+        let found = hopper_status_in(true, std::slice::from_ref(&app), None);
         assert_eq!(found["found"], true);
         assert_eq!(found["at"], app.to_string_lossy().as_ref());
         let _ = std::fs::remove_dir_all(&dir);

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { voiceLevels } from '../../api/voice-session'
-import type { VoiceMood } from './VoiceWaves'
+import type { VoiceMood } from './voice-mood'
 import { isOutOfSight, watchWindowOnScreen } from '../../lib/window-on-screen'
 
 // The cosmic face of the Voice waves (fork addition), shown while the cosmic

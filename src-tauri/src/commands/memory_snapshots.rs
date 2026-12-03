@@ -40,11 +40,11 @@ pub fn write_in(dir: &Path, data: &str, now: chrono::DateTime<chrono::Local>) ->
         return Err("memory snapshot too large".into());
     }
     serde_json::from_str::<Value>(data).map_err(|e| format!("not JSON: {e}"))?;
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(dir).map_err(|e| crate::os_error::english(&e))?;
     let name = name_for(now);
     let tmp = dir.join(format!("{name}.tmp"));
-    std::fs::write(&tmp, data).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, dir.join(&name)).map_err(|e| e.to_string())?;
+    std::fs::write(&tmp, data).map_err(|e| crate::os_error::english(&e))?;
+    std::fs::rename(&tmp, dir.join(&name)).map_err(|e| crate::os_error::english(&e))?;
     let mut names = list_names(dir);
     names.sort();
     if names.len() > KEEP {
@@ -86,7 +86,7 @@ pub fn read_in(dir: &Path, name: &str) -> Result<String, String> {
     if !is_snapshot_name(name) {
         return Err("not a memory snapshot".into());
     }
-    std::fs::read_to_string(dir.join(name)).map_err(|e| e.to_string())
+    std::fs::read_to_string(dir.join(name)).map_err(|e| crate::os_error::english(&e))
 }
 
 #[tauri::command]

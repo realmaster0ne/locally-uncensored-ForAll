@@ -212,6 +212,11 @@ pub const ALLOWED: &[&str] = &[
     "get_current_time",
     "backup_stores",
     "restore_stores",
+    // Fork: dated copies of the agent memory in the app's own data folder
+    // (memory_snapshots.rs). Names are made there, never taken from a caller.
+    "memory_snapshot_write",
+    "memory_snapshot_list",
+    "memory_snapshot_read",
     "chat_backup_conversations",
     "backup_rag_chunks",
     "restore_rag_chunks",
