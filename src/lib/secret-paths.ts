@@ -55,6 +55,13 @@ const RULES: Rule[] = [
       || /(^|\/)appdata\/(local|roaming)\/(google\/chrome|microsoft\/edge|mozilla\/firefox)\/.*user data/.test(p),
     why: 'browser cookies or saved logins',
   },
+  {
+    // Fork: the security box (src-tauri/src/commands/sitebox.rs). Each
+    // connected site has a data folder under this one, and in it the
+    // sign-in as the browser behind the window keeps it.
+    test: (p) => has(p, 'lu-sitebox'),
+    why: 'the sign-ins of the security box',
+  },
 ]
 
 /** `~`, `$HOME`, `${HOME}`, `%USERPROFILE%` and the real home all become `~`. */

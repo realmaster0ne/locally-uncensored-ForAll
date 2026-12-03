@@ -72,6 +72,7 @@ import { startGalleryStore } from '../../lib/gallery-persist-wiring'
 import { useNeuronPluginSync } from '../../hooks/useNeuronPlugin'
 import { NeuronWindowHost } from '../neuron/NeuronWindowHost'
 import { NebulaDeck } from '../deck/NebulaDeck'
+import { SiteBoxModal } from '../sitebox/SiteBoxPanel'
 import { CosmicBackdrop } from '../cosmic/CosmicBackdrop'
 
 // Aus der Komponente herausgezogen: `new Set(STORE_KEYS)` entstand bei jedem
@@ -1266,6 +1267,9 @@ export function AppShell() {
       <ComputerControlHost />
       {/* Nebula Deck (fork addition): the switchable touch desktop. */}
       <NebulaDeck />
+      {/* The security box (fork addition): the connected sites, opened by
+          `/securitybox` from any chat. */}
+      <SiteBoxModal />
     </div>
   )
 }

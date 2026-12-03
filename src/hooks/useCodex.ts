@@ -68,6 +68,7 @@ import {
   parseAgentCommand, parseLoopSpec, buildLoopRecheck,
   loopPassSaysDone,
 } from '../lib/agent-commands'
+import { runSiteBoxCommand } from '../lib/sitebox/sitebox-command'
 import { useGenerationStore } from '../stores/generationStore'
 import { runInLane } from '../lib/run-slot'
 import { laneOf, currentLaneFacts } from '../lib/run-lane-of-model'
@@ -414,6 +415,18 @@ export function useCodex() {
     // through unchanged. (They were briefly wired into the normal chat — the owner
     // moved them here, where they belong.)
     const slash = parseAgentCommand(rawInstruction)
+    // /securitybox (fork addition): the connected sites, as a dialog. Nothing
+    // for a model, and it needs no chat and no lane, so it is answered before
+    // any of that. A turn the paired phone started gets a line instead.
+    if (slash?.command.handledLocally && slash.command.name === 'securitybox') {
+      const at = useChatStore.getState().activeConversationId
+      const line = runSiteBoxCommand(at, slash.args)
+      if (line && at) {
+        useChatStore.getState().addMessage(at, { id: uuid(), role: 'system', notice: 'info', content: rawInstruction, timestamp: Date.now() })
+        useChatStore.getState().addMessage(at, { id: uuid(), role: 'system', notice: 'info', content: line, timestamp: Date.now() })
+      }
+      return
+    }
     const instruction = slash ? slash.expanded : rawInstruction
     const displayInstruction = slash ? rawInstruction : opts?.displayContent
     // `readOnly` used to be documentation. Now it strips the mutating tools for

@@ -149,12 +149,14 @@ const ALL_ON: SettingsSectionFlags = {
   mediaTimeouts: true,
   chatTimeout: true,
   watchers: true,
+  siteBox: true,
 }
 const ALL_OFF: SettingsSectionFlags = {
   gpuPicker: false, builtinExpert: false, comfyui: false, agentMode: false, agentWorkflows: false,
   mediaTimeouts: false,
   chatTimeout: false,
   watchers: false,
+  siteBox: false,
 }
 
 /** Der JSX-Zweig eines Tabs, von seinem Guard bis zum naechsten. */

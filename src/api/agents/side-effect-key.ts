@@ -33,6 +33,11 @@
  *   - image_generate, video_generate, run_workflow → key 'comfyui'. ComfyUI
  *     serializes internally and workflows do heavy I/O; running in parallel
  *     provides no win and competes for the GPU + the VRAM hand-off.
+ *
+ *   - site_open, site_read, site_scroll, site_follow_link → key 'sitebox'
+ *     (fork addition). The security box has ONE window, so two pages asked
+ *     for in one turn are opened and read one after the other, in the order
+ *     the model wrote them.
  */
 
 import type { ToolArgs } from '../mcp/types'
@@ -71,6 +76,14 @@ export function deriveSideEffectKey(
       // missing here, so an image+video in the same turn ran concurrently —
       // both queued on the hand-off and a back-to-back gen could survive Stop.
       return 'comfyui'
+    case 'site_open':
+    case 'site_read':
+    case 'site_scroll':
+    case 'site_follow_link':
+      // Fork: the security box has one window (lib/sitebox/site-tools.ts).
+      // Side by side, each call would read whichever page the window showed
+      // last, and a card of the second would wait behind the first anyway.
+      return 'sitebox'
     default:
       // file_read, file_list, file_search, web_search, web_fetch, screenshot,
       // pr_resume (read-only `gh pr view`/`diff`).

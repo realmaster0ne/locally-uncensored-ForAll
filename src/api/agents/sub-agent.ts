@@ -56,6 +56,7 @@ import { MAX_EXPLICIT_FANOUT } from '../../lib/agent-fanout'
 import { resolveApprovalLevel } from '../../lib/agent-approval-policy'
 import { allowedInReadOnlyTurn } from '../../lib/mutating-tools'
 import { isSelfControlToolName } from '../../lib/settings-tool-names'
+import { isSiteToolName, SITE_BOX_NOT_FOR_SUB_AGENTS } from '../../lib/sitebox/sitebox'
 import { clampSubAgentLimit } from '../../lib/number-limits'
 
 // NOTE: the toolRegistry import is done LAZILY inside defaultSubAgentRunner
@@ -532,6 +533,9 @@ export async function defaultSubAgentRunner(
     .getAll()
     // A sub-agent runs without the user watching: no settings changes (A11).
     .filter((t) => t.name !== DELEGATE_TASK_TOOL_DEF.name && !isSelfControlToolName(t.name))
+    // Fork: nor the security box. Its cards are drawn under the calls of the
+    // chat itself, and a sub-agent's calls have no row there.
+    .filter((t) => !isSiteToolName(t.name))
 
   const llmTools = tools.map((t) => ({
     type: 'function' as const,
@@ -725,7 +729,9 @@ export async function defaultSubAgentRunner(
         execute: (name: string, args: ToolArgs, callRun?: AgentRunContext) =>
           isSelfControlToolName(name)
             ? Promise.resolve('Error: a sub-agent cannot read or change the app settings. Nothing changed.')
-            : registry.execute(name, args, 1, callRun),
+            : isSiteToolName(name)
+              ? Promise.resolve(SITE_BOX_NOT_FOR_SUB_AGENTS)
+              : registry.execute(name, args, 1, callRun),
         explainError: (toolName, err) => explainToolError(toolName, err),
         // The three gates the nested loop used to run without.
         awaitApproval: gates.awaitApproval,

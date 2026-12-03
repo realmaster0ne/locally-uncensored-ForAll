@@ -1,7 +1,7 @@
 import { usePermissionStore } from '../../stores/permissionStore'
 import { useState, useEffect, memo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Search, Globe, BookOpenText, AppWindowMac as AppWindow, FileText, FileEdit, Terminal, Image, Film, Loader2, Check, X, Clock, AlertCircle, FolderOpen, Monitor, GitBranch, GitCommitHorizontal, GitPullRequest, FlaskConical, History, Users, Database, Download, Square } from 'lucide-react'
+import { Search, Globe, BookOpenText, AppWindowMac as AppWindow, FileText, FileEdit, Terminal, Image, Film, Loader2, Check, X, Clock, AlertCircle, FolderOpen, Monitor, GitBranch, GitCommitHorizontal, GitPullRequest, FlaskConical, History, Users, Database, Download, Square, ShieldCheck } from 'lucide-react'
 import type { AgentToolCall } from '../../types/agent-mode'
 import { getBlockToolCalls } from '../../api/agents/block-helpers'
 import { getComfyHost, getComfyPort, downloadComfyFile } from '../../api/backend'
@@ -17,6 +17,9 @@ import { ComputerChatPermission, useComputerChatAsk } from '../computer/Computer
 import { SettingChangeAsk, SettingChangeDone, SelfControlDone } from './SettingChangeCard'
 import { WebSourceCards, WebUrlAsk } from './WebSourceCards'
 import { BrowserControls, BrowserShot } from './BrowserControls'
+import { SiteBoxAsk } from './SiteBoxCards'
+import { useSiteBoxStore, pendingSiteAskForCall } from '../../stores/siteBoxStore'
+import { SITE_TOOL_NAMES, isSiteToolName } from '../../lib/sitebox/sitebox'
 import { parseSourceCards, stripSourcesMarker } from '../../lib/web-evidence'
 import { useWebUrlConfirmStore, pendingUrlForCall } from '../../stores/webUrlConfirmStore'
 import { useSettingsConfirmStore, pendingForCall } from '../../stores/settingsConfirmStore'
@@ -178,7 +181,7 @@ interface Props {
 // Since the 2.6.6 merge, shell_execute derives its face from the COMMAND
 // (commandIcon), so a commit still looks like a commit.
 /** Web tools: they may ask before an address and they carry source cards. */
-const WEB_URL_TOOLS: ReadonlySet<string> = new Set(['web_fetch', 'web_research', 'browser_open', 'browser_snapshot', 'browser_scroll', 'browser_click_link', 'browser_screenshot'])
+const WEB_URL_TOOLS: ReadonlySet<string> = new Set(['web_fetch', 'web_research', 'browser_open', 'browser_snapshot', 'browser_scroll', 'browser_click_link', 'browser_screenshot', ...SITE_TOOL_NAMES])
 
 const TOOL_ICONS: Record<string, typeof Search> = {
   web_search: Search,
@@ -189,6 +192,10 @@ const TOOL_ICONS: Record<string, typeof Search> = {
   browser_scroll: AppWindow,
   browser_click_link: AppWindow,
   browser_screenshot: AppWindow,
+  site_open: ShieldCheck,
+  site_read: ShieldCheck,
+  site_scroll: ShieldCheck,
+  site_follow_link: ShieldCheck,
   file_read: FileText,
   file_write: FileEdit,
   file_edit: FileEdit,
@@ -290,10 +297,16 @@ function ToolCallBlockImpl({ toolCall, onApprove, onReject }: Props) {
   const isFailed = toolCall.status === 'failed' || toolCall.status === 'rejected'
   // The Code tab keeps a call 'running' while its confirm card waits; the row
   // says it waits, not that it runs (CA U1).
-  const waitsOnCard = useCodexConfirmStore((st) =>
+  const codexWaits = useCodexConfirmStore((st) =>
     isRunning && !!st.pending && st.pending.toolName === toolCall.toolName
     && JSON.stringify(st.pending.args ?? {}) === JSON.stringify(toolCall.args ?? {}),
   )
+  // Fork: the security box asks here before a site is connected or read,
+  // and waits here while the person signs in (lib/sitebox/site-tools.ts).
+  // That can take minutes, so the row says it waits, like the Code tab's.
+  const isSiteTool = isSiteToolName(toolCall.toolName)
+  const siteAsk = useSiteBoxStore((s) => (isSiteTool && isRunning ? pendingSiteAskForCall(s.queue, toolCall.id) : null))
+  const waitsOnCard = codexWaits || !!siteAsk
   const title = toolCallTitle(toolCall.toolName, toolCall.args, waitsOnCard ? 'pending_approval' : toolCall.status, toolRegistry.displayName(toolCall.toolName))
   const stat = diffStat(toolCall.diff)
   const isShell = toolCall.toolName === 'shell_execute'
@@ -509,6 +522,7 @@ function ToolCallBlockImpl({ toolCall, onApprove, onReject }: Props) {
       {settingAsk && <div className="ml-3.5 pl-2"><SettingChangeAsk req={settingAsk} /></div>}
       {settingChanges.map((c) => <div key={c.key} className="ml-3.5 pl-2"><SettingChangeDone change={c} /></div>)}
       {selfAction && <div className="ml-3.5 pl-2"><SelfControlDone action={selfAction} /></div>}
+      {siteAsk && <div className="ml-3.5 pl-2"><SiteBoxAsk req={siteAsk} /></div>}
       {urlAsk && <div className="ml-3.5 pl-2"><WebUrlAsk req={urlAsk} /></div>}
       {sourceCards.length > 0 && <div className="ml-3.5 pl-2"><WebSourceCards cards={sourceCards} /></div>}
       {toolCall.toolName === 'browser_screenshot' && <div className="ml-3.5 pl-2"><BrowserShot toolCallId={toolCall.id} /></div>}

@@ -249,6 +249,15 @@ describe('endpointMap covers every backendCall/invokeMedia site the frontend can
     'trainer_setup_plan',
     // Restore chats from backup (3.0.10): reads store_backup*.json, only behind isTauri().
     'chat_backup_conversations',
+    // The security box (fork addition, commands/sitebox.rs): a window of the
+    // desktop app on Windows. Its four tools are registered only where
+    // siteBoxExistsHere() holds (api/mcp/builtin-tools.ts), the list is asked
+    // only behind isTauri() (stores/siteBoxStore.ts), and the buttons of the
+    // panel and the cards come from that list and from those tools. The
+    // browser build has no window to open, so there is no dev route to add.
+    'sitebox_add', 'sitebox_allow_once', 'sitebox_close', 'sitebox_follow', 'sitebox_list',
+    'sitebox_lookup', 'sitebox_open', 'sitebox_read', 'sitebox_remove', 'sitebox_scroll',
+    'sitebox_signin', 'sitebox_signin_done',
     'exit_app', 'file_read', 'find_orphan_downloads', 'fix_comfyui_cors', 'funnel_ping',
     'get_comfy_gpu_status', 'get_current_time', 'import_local_model', 'install_character_trainer',
     'install_lmstudio', 'install_lmstudio_status', 'install_method', 'install_python',

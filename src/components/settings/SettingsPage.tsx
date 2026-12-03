@@ -105,6 +105,8 @@ import { usePageMemoryStore } from '../../stores/pageMemoryStore'
 import { SeparateComfyInstall, COMFY_PATH_CONNECT_HINT } from './SeparateComfyInstall'
 import { GitInstallButton } from '../ui/GitInstallButton'
 import { isGitMissing } from '../../lib/git-missing'
+import { siteBoxExistsHere } from '../../lib/sitebox/sitebox'
+import { SiteBoxPanel } from '../sitebox/SiteBoxPanel'
 
 // ── User profile picture (Appearance) ───────────────────────────
 // Self-contained like HfDownloadPathSetting. Stores the picture as a
@@ -1871,6 +1873,7 @@ export function SettingsPage() {
     mediaTimeouts: settings.appMode !== 'cloud',
     chatTimeout: settings.appMode !== 'cloud',
     watchers: isTauri(),
+    siteBox: siteBoxExistsHere(),
   }
 
   return (
@@ -2634,6 +2637,13 @@ export function SettingsPage() {
           {FEATURE_FLAGS.AGENT_MODE && (
             <Section title="MCP Servers">
               <MCPServerSettings />
+            </Section>
+          )}
+
+          {/* Fork addition: the security box. The same list `/securitybox` opens. */}
+          {FEATURE_FLAGS.AGENT_MODE && sectionFlags.siteBox && (
+            <Section title="Connected sites">
+              <SiteBoxPanel testId="site-box-settings" />
             </Section>
           )}
 

@@ -66,7 +66,14 @@ const AGENT_LOOP_TOOLS = new Set(['delegate_task', 'run_workflow'])
  * default a question nobody answered within a minute failed the call, and
  * the abort that followed was shown as "The user stopped computer control".
  */
-const HUMAN_PACED_TOOLS = new Set(['computer_use', 'computer_task', 'set_setting'])
+const HUMAN_PACED_TOOLS = new Set([
+  'computer_use', 'computer_task', 'set_setting',
+  // Fork: the security box (lib/sitebox/site-tools.ts). These two can stop
+  // at a card (connect this site, sign in) and then wait while the person
+  // signs in, which takes as long as a password manager and a code by text
+  // message take. The page itself has its deadline in Rust (30 s a load).
+  'site_open', 'site_follow_link',
+])
 
 /**
  * P-L (3.1.0): web tools that may stop for the user's yes before an address

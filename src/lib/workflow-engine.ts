@@ -25,6 +25,7 @@ import { buildSamplingRequest } from './sampling'
 // verbliebenen Aufrufer bestehen.
 import { toolRegistry } from '../api/mcp/tool-registry'
 import { isSelfControlToolName } from './settings-tool-names'
+import { isSiteToolName } from './sitebox/sitebox'
 import type { ToolArgs } from '../api/mcp/types'
 import { streamProviderTurn } from './provider-stream'
 import { runInLane, type HeldLocalLane } from './run-slot'
@@ -792,7 +793,8 @@ export class WorkflowEngine {
       // decision but not this catalog, or the reverse.
       const permissions = usePermissionStore.getState().getEffectivePermissions(this.effectiveConversationId())
       // A workflow step has no card to confirm a settings change on (A11).
-      const tools: ToolDefinition[] = toolRegistry.toOllamaTools(permissions).filter((t) => !isSelfControlToolName(t.function.name))
+      // Fork: nor one for the security box.
+      const tools: ToolDefinition[] = toolRegistry.toOllamaTools(permissions).filter((t) => !isSelfControlToolName(t.function.name) && !isSiteToolName(t.function.name))
       const allowedTools = step.allowedTools
         ? tools.filter(t => step.allowedTools!.includes(t.function.name))
         : tools

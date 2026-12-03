@@ -69,6 +69,9 @@ pub fn reason(path: &str) -> Option<&'static str> {
             "/library/application support/arc/user data", "/library/cookies"].iter().any(|d| joined.contains(d)) {
         return Some("browser cookies or saved logins");
     }
+    // Fork: the security box (commands/sitebox.rs). Each connected site keeps
+    // its sign-in in a data folder under this one.
+    if s.contains(&"lu-sitebox") { return Some("the sign-ins of the security box"); }
     None
 }
 
@@ -124,6 +127,7 @@ mod tests {
             "~/.docker/config.json", "~/Library/Keychains/login.keychain-db", "certs/server.pem", "deploy.key",
             "id_rsa", ".env", "app/.env.local", "secrets.json", "/Volumes/MyCredentials/x.txt",
             "~/Library/Application Support/Google/Chrome/Default/Cookies", "C:\\Users\\x\\.ssh\\config",
+            "lu-sitebox/sites.json", "%LOCALAPPDATA%\\app\\lu-sitebox\\data\\0a1b\\History",
         ] {
             assert!(reason(p).is_some(), "{p} should be refused");
         }

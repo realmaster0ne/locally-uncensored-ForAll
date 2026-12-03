@@ -35,6 +35,12 @@ const VERBS: Record<string, Verbs> = {
   web_research: V('Researched', 'Researching', 'Wants to research'),
   web_fetch: V('Opened', 'Opening', 'Wants to open'),
   browser_open: V('Opened', 'Opening', 'Wants to open'),
+  // Fork: the security box (lib/sitebox/site-tools.ts). A call that waits on
+  // one of its cards reads as a wish, like a call that waits for approval.
+  site_open: V('Read signed in', 'Reading signed in', 'Wants to read signed in'),
+  site_read: V('Read the signed-in page again', 'Reading the signed-in page again', 'Wants to read the signed-in page again'),
+  site_scroll: V('Scrolled the signed-in page', 'Scrolling the signed-in page', 'Wants to scroll the signed-in page'),
+  site_follow_link: V('Followed a link, signed in:', 'Following a link, signed in:', 'Wants to follow a link, signed in:'),
   todo_write: V('Updated the plan', 'Updating the plan', 'Wants to update the plan'),
   delegate_task: V('Handed off', 'Handing off', 'Wants to hand off'),
   check_tasks: V('Checked the helpers', 'Checking the helpers', 'Wants to check the helpers'),
@@ -96,9 +102,13 @@ function targetOf(name: string, args: Record<string, unknown>): { target?: strin
       const q = str(args.query) || str(args.q)
       return q ? { target: clip(q) } : {}
     }
-    case 'web_fetch': case 'browser_open': {
+    case 'web_fetch': case 'browser_open': case 'site_open': {
       const u = str(args.url)
       return u ? { target: urlTarget(u), mono: true } : {}
+    }
+    case 'site_follow_link': {
+      const l = typeof args.link === 'number' ? `L${args.link}` : str(args.link)
+      return l ? { target: clip(l), mono: true } : {}
     }
     case 'delegate_task': {
       const g = str(args.goal)

@@ -58,3 +58,12 @@ if (isTauri() && !isMobile()) {
     if (now.on !== was.on || (now.on && now.access !== was.access)) syncCraft(now.on, now.access)
   })
 }
+
+// The security box (lib/sitebox, fork addition): the connected sites are asked
+// for once at the start, so a turn that names one is offered the box's tools
+// before its list was ever opened. The same call clears away the sign-ins of
+// sites that are gone. Where the box does not exist, nothing is asked.
+import { siteBoxExistsHere } from '../../lib/sitebox/sitebox'
+import { useSiteBoxStore } from '../../stores/siteBoxStore'
+
+if (siteBoxExistsHere()) void useSiteBoxStore.getState().refresh()

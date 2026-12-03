@@ -88,6 +88,10 @@ pub mod plugin_rea;
 // installed, started by the Rust process. A phone has no such program.
 #[cfg(desktop)]
 pub mod plugin_craft;
+// The security box (fork addition): websites a model may read signed in as
+// the person, each in a data folder of its own. A window of the desktop app.
+#[cfg(desktop)]
+pub mod sitebox;
 pub mod memory_snapshots;
 // What a phone must not run, and the check in front of every command.
 pub mod mobile_guard;
