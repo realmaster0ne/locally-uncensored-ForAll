@@ -233,6 +233,22 @@ export const AGENT_COMMANDS: AgentCommand[] = [
     build: () => 'usage',
   },
 
+  {
+    name: 'securitybox',
+    summary: 'Open the security box: websites a model may read signed in as you',
+    argHint: '[site to connect]',
+    // Fork addition. Opens the list of connected sites as a dialog
+    // (components/sitebox/SiteBoxPanel.tsx). It never reaches a model and
+    // needs no tools, so plain chat has it too. A site typed after it is put
+    // into the field of the dialog; only the button there connects it.
+    scope: 'chat',
+    handledLocally: true,
+    build: (a) => {
+      const site = a.trim()
+      return site ? `securitybox ${site}` : 'securitybox'
+    },
+  },
+
   // ── Steer ─────────────────────────────────────────────────────────────
   {
     name: 'goal',

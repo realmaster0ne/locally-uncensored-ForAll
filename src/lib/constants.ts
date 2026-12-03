@@ -33,6 +33,10 @@ export const DEFAULT_SETTINGS: Settings = {
   // REA plugin (3.0.7): a local MCP server, off until the user turns it on.
   // Fork: REA is on from the first start; its package downloads on its own.
   reaPluginEnabled: true,
+  // Craft Anything plugin (fork): on like REA, at the level that opens
+  // websites and nothing else (lib/plugins/craft-tools.ts).
+  craftPluginEnabled: true,
+  craftPluginAccess: 'websites',
   neuronsPluginEnabled: false,
   // Reasoning effort (2.6.8). 'high' is not a taste, it is the rung this
   // client has always sent for thinking ON. Any other default would move every

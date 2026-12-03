@@ -2,6 +2,7 @@ import type { EnterKeyMode } from '../lib/enter-key'
 import type { CustomParam } from '../lib/custom-params'
 import type { AgentWorkspace } from './agent-workspace'
 import type { EffortLevel } from '../lib/effort'
+import type { CraftAccess } from '../lib/plugins/craft-tools'
 
 /**
  * The tier `web_search` asks first (src-tauri/src/commands/search_tiers.rs).
@@ -106,6 +107,14 @@ export interface Settings {
   /** REA, the reverse engineering plugin of the agents (lib/plugins/rea.ts):
    *  on starts its local MCP server. Default off. */
   reaPluginEnabled: boolean
+  /** Craft Anything as a plugin of the agents (lib/plugins/craft.ts, fork
+   *  addition): on starts the MCP server of the Craft Anything installed on
+   *  this computer. On unless switched off; nothing starts where it is not
+   *  installed. */
+  craftPluginEnabled?: boolean
+  /** What Craft Anything's tools may run without Craft Anything asking first
+   *  (lib/plugins/craft-tools.ts). */
+  craftPluginAccess?: CraftAccess
   /** Neurons, the neuron tweaker as a plugin (3.1.0, components/neuron):
    *  on lets saved sliders steer the LU Engine in Chat, Code and Agent and
    *  offers its window. Default off; off starts the engine without sliders. */

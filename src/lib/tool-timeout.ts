@@ -17,6 +17,7 @@
  * app (npm install, cargo/gradle) routinely runs minutes; the old 30 s
  * default + 60 s JS cap killed every real build (2026-06-04). */
 import { hasMlx } from './capabilities'
+import { craftCallWaitMs, isCraftTool } from './plugins/craft-tools'
 
 export const SHELL_EXECUTE_DEFAULT_TIMEOUT_MS = 600_000
 
@@ -65,7 +66,14 @@ const AGENT_LOOP_TOOLS = new Set(['delegate_task', 'run_workflow'])
  * default a question nobody answered within a minute failed the call, and
  * the abort that followed was shown as "The user stopped computer control".
  */
-const HUMAN_PACED_TOOLS = new Set(['computer_use', 'computer_task', 'set_setting'])
+const HUMAN_PACED_TOOLS = new Set([
+  'computer_use', 'computer_task', 'set_setting',
+  // Fork: the security box (lib/sitebox/site-tools.ts). These two can stop
+  // at a card (connect this site, sign in) and then wait while the person
+  // signs in, which takes as long as a password manager and a code by text
+  // message take. The page itself has its deadline in Rust (30 s a load).
+  'site_open', 'site_follow_link',
+])
 
 /**
  * P-L (3.1.0): web tools that may stop for the user's yes before an address
@@ -139,6 +147,10 @@ export function toolCallCapMs(
     return NO_PRACTICAL_CAP_MS
   }
   if (URL_CARD_TOOLS.has(name)) return URL_CARD_CAP_MS
+  // Fork: a Craft Anything call (a site capture, a build command) takes
+  // minutes and is called off by its own client, which also tells the server
+  // (lib/plugins/craft-client). The race here stays behind that.
+  if (isCraftTool(name)) return craftCallWaitMs(args) + 15_000
   if (LONG_RUNNING.has(name)) {
     const own = Number(args?.timeout)
     return Number.isFinite(own) && own > 0 ? own + 15_000 : SHELL_EXECUTE_DEFAULT_TIMEOUT_MS + 15_000

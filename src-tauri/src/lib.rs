@@ -915,6 +915,40 @@ pub fn run() {
             commands::plugin_rea::mcp_child_path,
             commands::plugin_rea::plugin_rea_fetch,
             commands::plugin_rea::plugin_rea_guard,
+            // Fork: Craft Anything as an agent plugin (commands/plugin_craft.rs).
+            #[cfg(desktop)]
+            commands::plugin_craft::plugin_craft_status,
+            #[cfg(desktop)]
+            commands::plugin_craft::plugin_craft_start,
+            #[cfg(desktop)]
+            commands::plugin_craft::plugin_craft_send,
+            #[cfg(desktop)]
+            commands::plugin_craft::plugin_craft_stop,
+            // Fork: the security box (commands/sitebox.rs).
+            #[cfg(desktop)]
+            commands::sitebox::sitebox_list,
+            #[cfg(desktop)]
+            commands::sitebox::sitebox_add,
+            #[cfg(desktop)]
+            commands::sitebox::sitebox_remove,
+            #[cfg(desktop)]
+            commands::sitebox::sitebox_allow_once,
+            #[cfg(desktop)]
+            commands::sitebox::sitebox_signin,
+            #[cfg(desktop)]
+            commands::sitebox::sitebox_signin_done,
+            #[cfg(desktop)]
+            commands::sitebox::sitebox_close,
+            #[cfg(desktop)]
+            commands::sitebox::sitebox_lookup,
+            #[cfg(desktop)]
+            commands::sitebox::sitebox_open,
+            #[cfg(desktop)]
+            commands::sitebox::sitebox_read,
+            #[cfg(desktop)]
+            commands::sitebox::sitebox_scroll,
+            #[cfg(desktop)]
+            commands::sitebox::sitebox_follow,
             // Fork: dated memory snapshots (commands/memory_snapshots.rs).
             commands::memory_snapshots::memory_snapshot_write,
             commands::memory_snapshots::memory_snapshot_list,
@@ -1764,6 +1798,10 @@ pub fn run() {
                 if let Some(state) = app.try_state::<AppState>() {
                     state.shutdown_subprocesses();
                 }
+                // Fork: the Craft Anything server is held by its own module and
+                // not by AppState (commands/plugin_craft.rs).
+                #[cfg(desktop)]
+                commands::plugin_craft::shutdown();
                 // Returning from here lets tao call `std::process::exit`,
                 // whose exit handlers tear down static mutexes under the
                 // threads that are still running (WebView, a recreated

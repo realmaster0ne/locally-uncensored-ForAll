@@ -45,6 +45,8 @@ import { searchProviderLabel, webSearchResultText } from '../../lib/search-provi
 import { researchResultText, sourcesMarker, webDataBlock, type WebResearchResult } from '../../lib/web-evidence'
 import { guardWebUrl, rememberUrls } from '../../lib/web-url-provenance'
 import { BROWSER_EXECUTORS, BROWSER_TOOL_DEFS, browserExistsHere } from '../../lib/browser-tools'
+import { siteBoxExistsHere } from '../../lib/sitebox/sitebox'
+import { SITE_EXECUTORS, SITE_TOOL_DEFS } from '../../lib/sitebox/site-tools'
 import { RETIRED_MUTATING_NAMES } from '../../lib/retired-tools'
 import { fileSavedText, shownToolPath } from '../../lib/phone-file-path'
 import { isMobile } from '../../lib/device-kind'
@@ -2655,6 +2657,12 @@ export function registerBuiltinTools(registry: ToolRegistry) {
   // Windows desktop). Kept in its own list (lib/browser-tools.ts).
   if (browserExistsHere()) {
     for (const def of BROWSER_TOOL_DEFS) registry.registerBuiltin(def, BROWSER_EXECUTORS[def.name])
+  }
+  // Fork: the security box, where it is built (the Windows desktop app). A
+  // model reads a site the person connected and signed in to themselves
+  // (lib/sitebox/site-tools.ts).
+  if (siteBoxExistsHere()) {
+    for (const def of SITE_TOOL_DEFS) registry.registerBuiltin(def, SITE_EXECUTORS[def.name])
   }
   // M7 / Audit W-T2: der Redirect für zurückgezogene Namen wird hier ANGEMELDET,
   // statt dass execute() ihn sich per `await import('./builtin-tools')` zurück-

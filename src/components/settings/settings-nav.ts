@@ -69,6 +69,8 @@ export interface SettingsSectionFlags {
   chatTimeout: boolean
   /** `isTauri()`: watchers run in the desktop app only. */
   watchers: boolean
+  /** `siteBoxExistsHere()`: the security box runs in the desktop app on Windows only (fork addition). */
+  siteBox: boolean
 }
 
 /**
@@ -124,7 +126,10 @@ export function sectionsFor(tab: SettingsTab, flags: SettingsSectionFlags): stri
         // ein anderer Gegenstand als die Werte des Zugs, vor dem man sitzt.
         ...(flags.agentMode ? ['Sub-agents', 'Skills', 'Allowed commands'] : []),
         ...(flags.agentWorkflows ? ['Agent Workflows'] : []),
-        ...(flags.agentMode ? ['MCP Servers', 'Coding Agent', 'Search Provider'] : []),
+        ...(flags.agentMode ? ['MCP Servers'] : []),
+        // Fork addition: the websites a model may read signed in as the user.
+        ...(flags.agentMode && flags.siteBox ? ['Connected sites'] : []),
+        ...(flags.agentMode ? ['Coding Agent', 'Search Provider'] : []),
       ]
     case 'voice-remote':
       return ['Speech', 'Remote Access', 'Local API']

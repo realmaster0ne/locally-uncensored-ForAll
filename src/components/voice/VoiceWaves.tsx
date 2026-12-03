@@ -2,9 +2,9 @@ import { useEffect, useRef } from 'react'
 import { voiceLevels } from '../../api/voice-session'
 import { useCosmicActive } from '../cosmic/use-cosmic'
 import { CosmicVoiceWaves } from './CosmicVoiceWaves'
+import type { VoiceMood } from './voice-mood'
 
-/** What the waves express. It sets their colour and what moves them. */
-export type VoiceMood = 'idle' | 'starting' | 'listening' | 'thinking' | 'speaking' | 'waiting' | 'muted'
+export type { VoiceMood } from './voice-mood'
 
 interface Props {
   mood: VoiceMood

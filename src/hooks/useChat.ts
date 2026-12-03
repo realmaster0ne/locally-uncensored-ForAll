@@ -40,6 +40,7 @@ import { isTooManyMessagesError, halveHistory, TOO_MANY_MESSAGES_MAX_HALVINGS } 
 import { requestGenerationCancel } from "../api/vram-handoff"
 import { useAgentChat } from "./useAgentChat"
 import { parseAgentCommand, parseLoopSpec } from '../lib/agent-commands'
+import { runSiteBoxCommand } from '../lib/sitebox/sitebox-command'
 import { runCompactForConversation, compactOutcomeMessage, maybeAutoCompact } from '../lib/run-compact-command'
 import { autoCompactOn } from '../lib/compact-trigger'
 import { applyStoredCompaction } from '../lib/compact-summary'
@@ -992,6 +993,17 @@ export function useChat() {
       const convId = store.activeConversationId
       const agentOn = convId ? useAgentModeStore.getState().isActive(convId) : false
       const cmd = parseAgentCommand(content, agentOn ? 'agent' : 'chat')
+      if (cmd?.command.name === 'securitybox') {
+        // The connected sites of the security box (fork addition): a dialog,
+        // and nothing for a model. It needs no chat, so it opens before one
+        // exists. A turn the paired phone started gets a line instead.
+        const line = runSiteBoxCommand(convId, cmd.args)
+        if (line && convId) {
+          store.addMessage(convId, { id: uuid(), role: 'system', notice: 'info', content, timestamp: Date.now() })
+          store.addMessage(convId, { id: uuid(), role: 'system', notice: 'info', content: line, timestamp: Date.now() })
+        }
+        return
+      }
       if (cmd?.command.name === 'usage') {
         // Both lines are app notices, like /compact below: the command and its
         // answer never reach a model and never cost a round trip.

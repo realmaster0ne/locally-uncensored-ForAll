@@ -166,13 +166,13 @@ export function startWatcherRunner(): Promise<() => void> {
       { backendCall, isTauri }, { listen },
       { useChatStore }, { useUIStore }, { useCodexStore }, { useModelStore }, { useAgentModeStore },
       { useWatcherStore, useWatcherSettingsStore }, caps, approvals, senders, runStop,
-      { useSettingsConfirmStore }, { useWebUrlConfirmStore },
+      { useSettingsConfirmStore }, { useWebUrlConfirmStore }, { useSiteBoxStore },
     ] = await Promise.all([
       import('../../api/backend'), import('@tauri-apps/api/event'),
       import('../../stores/chatStore'), import('../../stores/uiStore'), import('../../stores/codexStore'), import('../../stores/modelStore'),
       import('../../stores/agentModeStore'), import('../../stores/watcherStore'), import('../remote-turn-caps'), import('../approval-queue'),
       import('../remote-chat-senders'), import('../run-stop'),
-      import('../../stores/settingsConfirmStore'), import('../../stores/webUrlConfirmStore'),
+      import('../../stores/settingsConfirmStore'), import('../../stores/webUrlConfirmStore'), import('../../stores/siteBoxStore'),
     ])
     if (!isTauri()) return () => {}
     const refresh = async (cmd = 'watchers_list') => {
@@ -246,8 +246,11 @@ export function startWatcherRunner(): Promise<() => void> {
           for (const call of approvals.listApprovals(convId)) approvals.answerApproval(convId, call.id, false, 'desktop')
           for (const w of useSettingsConfirmStore.getState().queue) if (w.req.conversationId === convId) useSettingsConfirmStore.getState().answer(w.req.id, false)
           for (const w of useWebUrlConfirmStore.getState().queue) if (w.req.conversationId === convId) useWebUrlConfirmStore.getState().answer(w.req.id, false)
+          // Fork: the security box's cards as well. Nobody is there to
+          // connect a site or to sign in.
+          for (const w of useSiteBoxStore.getState().queue) if (w.req.conversationId === convId) useSiteBoxStore.getState().answer(w.req.id, 'no')
         }
-        const offs = [approvals.subscribeApprovals(answerAll), useSettingsConfirmStore.subscribe(answerAll), useWebUrlConfirmStore.subscribe(answerAll)]
+        const offs = [approvals.subscribeApprovals(answerAll), useSettingsConfirmStore.subscribe(answerAll), useWebUrlConfirmStore.subscribe(answerAll), useSiteBoxStore.subscribe(answerAll)]
         return () => { for (const off of offs) off() }
       },
       update: async (id, patch) => {

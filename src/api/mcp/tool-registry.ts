@@ -30,7 +30,7 @@ type LegacyToolExecutor = (args: ToolArgs) => Promise<string>
  * owns many tools and routes by name. The registry wraps it into a
  * per-tool ToolExecutor closure so the Map lookup stays {name → executor}.
  */
-type ExternalToolExecutor = (toolName: string, args: ToolArgs) => Promise<string>
+type ExternalToolExecutor = (toolName: string, args: ToolArgs, signal?: AbortSignal) => Promise<string>
 
 /**
  * The flat shape the Hermes/XML tool prompt wants: the definition's own
@@ -131,6 +131,11 @@ export class ToolRegistry {
    * Also accepts the legacy single-arg executor shape for backward compat
    * — tests and older callers can still pass `(args) => ...` and the
    * registry will call it unchanged. Prefer the two-arg shape in new code.
+   *
+   * Fork: where the call belongs to a run, the run's Stop is handed on as a
+   * third argument. A client that waits minutes for one call (lib/plugins
+   * craft-client) uses it to tell its server that the call is off; an
+   * executor that takes two arguments ignores it as before.
    */
   registerExternal(
     serverId: string,
@@ -154,18 +159,20 @@ export class ToolRegistry {
         )
         continue
       }
-      const call: LegacyToolExecutor = isTwoArg
-        ? (args: ToolArgs) =>
-            (executor as ExternalToolExecutor)(name, args)
-        : (executor as LegacyToolExecutor)
+      const call: (args: ToolArgs, signal?: AbortSignal) => Promise<string> = isTwoArg
+        ? (args, signal) =>
+            signal
+              ? (executor as ExternalToolExecutor)(name, args, signal)
+              : (executor as ExternalToolExecutor)(name, args)
+        : (args) => (executor as LegacyToolExecutor)(args)
       // The secret floor of the built-in tools (builtin-tools guardSecrets),
       // for a third-party server too (M1): a call that names a secret path
       // anywhere in its arguments is refused before it leaves the app, in
       // every mode, Bypass included.
-      const bound: ToolExecutor = async (args: ToolArgs) => {
+      const bound: ToolExecutor = async (args: ToolArgs, _run, signal) => {
         const hit = externalSecretAccessOf(args)
         if (hit) return secretRefusal(hit)
-        return call(args)
+        return call(args, signal)
       }
       const shownServer = serverName?.trim() || tool.serverName
       this.tools.set(name, {

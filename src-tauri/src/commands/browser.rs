@@ -151,8 +151,10 @@ fn unavailable() -> String {
     "The LU browser is available on macOS and Windows; this system does not have it yet. Use web_research or web_fetch.".to_string()
 }
 
+// `pub(crate)`: the security box (commands/sitebox.rs) reads its pages with
+// the same `eval_json`.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-mod platform {
+pub(crate) mod platform {
     use super::*;
     use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
@@ -162,7 +164,7 @@ mod platform {
 
     /// Run `expr` (one expression that answers a JSON string) in the page and
     /// answer that string.
-    pub(super) async fn eval_json(win: &WebviewWindow, expr: String) -> Result<String, String> {
+    pub(crate) async fn eval_json(win: &WebviewWindow, expr: String) -> Result<String, String> {
         let (tx, rx) = tokio::sync::oneshot::channel::<Result<String, String>>();
         let tx = std::sync::Arc::new(Mutex::new(Some(tx)));
         let send = move |r: Result<String, String>| {
@@ -387,7 +389,7 @@ mod platform {
 }
 
 /// Check an address a model gave with a real DNS answer, off the UI thread.
-async fn model_url_ok(raw: &str) -> Result<url::Url, String> {
+pub(crate) async fn model_url_ok(raw: &str) -> Result<url::Url, String> {
     let url = url::Url::parse(raw.trim()).map_err(|_| format!("Invalid URL: {raw}"))?;
     if !nav_allowed(&url) || url.as_str() == "about:blank" {
         return Err(format!("Blocked: {url} is not a public web address."));

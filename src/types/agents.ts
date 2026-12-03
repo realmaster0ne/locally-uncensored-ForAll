@@ -24,6 +24,10 @@ export type ToolName =
   | "browser_scroll"
   | "browser_click_link"
   | "browser_screenshot"
+  | "site_open"
+  | "site_read"
+  | "site_scroll"
+  | "site_follow_link"
   | "file_read"
   | "file_write"
   | "image_generate";

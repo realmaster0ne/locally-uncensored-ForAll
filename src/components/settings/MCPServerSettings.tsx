@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { v4 as uuid } from 'uuid'
 import { Plus, Trash2, Power, PowerOff, Pencil, RotateCw } from 'lucide-react'
 import { useMCPStore } from '../../stores/mcpStore'
@@ -7,6 +7,10 @@ import { isHttpServer, type MCPServerConfig, type MCPToolDefinition, type MCPTra
 import { deleteMcpAuth, hasMcpAuth, loadMcpAuth, parseHeaderLines, saveMcpAuth } from '../../lib/mcp-secrets'
 import { joinArgs, parseArgs } from '../../lib/mcp-args'
 import { HINWEIS_TEXT } from '../../lib/hinweis'
+import { isTauri } from '../../api/backend'
+// From the leaf: a test that stands in for api/backend need not know phones.
+import { isMobile } from '../../lib/device-kind'
+import { ConnectionLight, ServerLine, ServerName, ToolCount, lightState } from './ConnectionLight'
 // Beide Clients werden unten bewusst dynamisch geladen, damit der Tauri-Import
 // im Dev-Modus nicht mitkommt. `ServerClient` ist die Flaeche, die das Panel
 // von beiden braucht; die Klassen erfuellen sie strukturell, das prueft tsc
@@ -44,6 +48,15 @@ interface ConnectAttempt { client: ServerClient | null }
 /** The row's error without the "Failed to connect to MCP server "x": " the row already says. */
 export function rowErrorText(message: string): string {
   return message.replace(/^Failed to connect to MCP server "[^"]*":\s*/, '')
+}
+
+// Fork: the servers LU brings along (REA, Craft Anything) head the list, on
+// a computer only and in a chunk of their own (BuiltinMcpServers.tsx).
+const BuiltinMcpServers = lazy(() => import('./BuiltinMcpServers').then((m) => ({ default: m.BuiltinMcpServers })))
+
+/** Whether this page shows the built-in servers: the desktop app on a computer. */
+export function builtinServersShown(desktop: boolean, phone: boolean): boolean {
+  return desktop && !phone
 }
 
 const inputClass = 'w-full px-2 py-1 rounded bg-white/5 border border-white/10 text-[0.65rem] text-gray-300 placeholder-gray-600 focus:border-white/20 outline-none'
@@ -269,11 +282,19 @@ export function MCPServerSettings() {
     if (hadAuth) await deleteMcpAuth(id).catch(() => {})
   }
 
+  const builtinShown = builtinServersShown(isTauri(), isMobile())
+
   return (
     <div className="space-y-3">
       <p className="text-[0.6rem] text-gray-500">
         Connect external MCP servers to extend Agent capabilities with community tools.
       </p>
+
+      {/* Fork: REA and Craft Anything, each with its light and its switch */}
+      {builtinShown && <Suspense fallback={null}><BuiltinMcpServers /></Suspense>}
+      {builtinShown && servers.length > 0 && (
+        <p data-testid="mcp-added-heading" className="t-micro font-medium text-gray-400">Added by you</p>
+      )}
 
       {/* Server List */}
       {servers.map((server) => {
@@ -282,6 +303,8 @@ export function MCPServerSettings() {
         const isLoading = connecting.includes(server.id)
         const rowError = !isConnected && !isLoading ? serverErrors[server.id] : undefined
         const viaUrl = isHttpServer(server)
+        // Fork: green for connected, red for everything else.
+        const light = lightState(isConnected, isLoading)
 
         return (
           <div
@@ -293,29 +316,17 @@ export function MCPServerSettings() {
             }`}
           >
             <div className="flex items-center gap-2">
-              {/* Status dot */}
-              <div
-                data-testid="mcp-status-dot"
-                title={isConnected ? 'Connected' : rowError ? 'Not connected' : isLoading ? 'Connecting' : 'Off'}
-                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                  isConnected ? 'bg-green-500' : rowError ? 'bg-red-500' : 'bg-gray-600'
-                }`}
-              />
+              {/* Status light (fork): green while connected, red while not */}
+              <ConnectionLight state={light} />
 
-              {/* Name + command */}
+              {/* Name, the word for the light, command */}
               <div className="flex-1 min-w-0">
-                <p className="text-[0.7rem] text-gray-300 font-medium">{server.name}</p>
-                <p className="text-[0.55rem] text-gray-600 font-mono truncate">
-                  {viaUrl ? server.url : `${server.command} ${joinArgs(server.args)}`}
-                </p>
+                <ServerName name={server.name} state={light} wordTestId="mcp-status-word" />
+                <ServerLine mono>{viaUrl ? server.url : `${server.command} ${joinArgs(server.args)}`}</ServerLine>
               </div>
 
               {/* Tools count */}
-              {isConnected && tools.length > 0 && (
-                <span className="text-[0.55rem] text-green-400 font-medium">
-                  {tools.length} tools
-                </span>
-              )}
+              {isConnected && tools.length > 0 && <ToolCount count={tools.length} />}
 
               {/* Connect/Disconnect */}
               <button
@@ -366,10 +377,6 @@ export function MCPServerSettings() {
                 <Trash2 size={11} />
               </button>
             </div>
-
-            {isLoading && !progress[server.id] && viaUrl && (
-              <p className={`mt-1 t-micro leading-snug ${HINWEIS_TEXT.ruhig}`}>Connecting …</p>
-            )}
 
             {rowError && (
               <p data-testid="mcp-row-error" className="mt-1 t-micro leading-snug text-red-400">{rowError}</p>

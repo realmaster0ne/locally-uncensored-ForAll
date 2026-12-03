@@ -327,6 +327,8 @@ export const EMBEDDING_ROUTING_THRESHOLD = 15
 
 import type { EmbeddingFn } from '../api/agents/embedding-router'
 import { REA_SERVER_ID, reaToolsFor } from './plugins/rea-tools'
+import { CRAFT_SERVER_ID, craftToolsFor } from './plugins/craft-tools'
+import { isSiteToolName, siteToolsFor, siteTurn } from './sitebox/sitebox'
 import { SELF_CONTROL_TOOL_NAMES, settingsGateWords } from './settings-tool-names'
 import { WATCHER_TOOL_NAMES, WATCHER_GATE_WORDS } from './watcher-tool-names'
 import { selectToolsByEmbedding } from '../api/agents/embedding-router'
@@ -342,7 +344,8 @@ export function selectRelevantTools(
   permissions: PermissionMap,
   maxTools?: number,
   /** What REA's tools are routed on, when the caller knows the conversation
-   *  (rea-tools reaRoutingText). Falls back to this message alone. */
+   *  (rea-tools reaRoutingText). Falls back to this message alone. Craft
+   *  Anything's tools (fork) are routed on the same text. */
   reaText?: string,
 ): MCPToolDefinition[] {
   const msg = userMessage.toLowerCase()
@@ -372,11 +375,15 @@ export function selectRelevantTools(
   // itself the signal that its tools are wanted: always offer them.
   // REA (lib/plugins/rea-tools.ts) is the exception: its 207 tools would fill
   // a local model's context, so a turn gets the ones its words point at.
+  // Fork: Craft Anything (lib/plugins/craft-tools.ts) is the second one: a
+  // turn whose words are about it gets its tools, any other turn none.
   for (const t of allTools) {
-    if (t.source === 'external' && t.serverId !== REA_SERVER_ID) selectedNames.add(t.name)
+    if (t.source === 'external' && t.serverId !== REA_SERVER_ID && t.serverId !== CRAFT_SERVER_ID) selectedNames.add(t.name)
   }
   const reaNames = allTools.filter((t) => t.serverId === REA_SERVER_ID).map((t) => t.name)
   if (reaNames.length > 0) for (const n of reaToolsFor(reaText ?? userMessage, reaNames)) selectedNames.add(n)
+  const craftTools = allTools.filter((t) => t.serverId === CRAFT_SERVER_ID)
+  if (craftTools.length > 0) for (const n of craftToolsFor(reaText ?? userMessage, craftTools)) selectedNames.add(n)
 
   // A tool the user names verbatim is always offered, builtin or external.
   for (const t of allTools) {
@@ -460,6 +467,15 @@ export function selectRelevantTools(
     selectedNames.add('web_search')
   }
 
+  // Fork: the security box (lib/sitebox/sitebox.ts). Its four tools on a
+  // turn about it or about a connected site, and while its window is open;
+  // site_open alone where the turn reads the web anyway, so that a model
+  // which meets a sign-in page can ask for the box. Last, because it looks
+  // at what the turn was given above.
+  if (allTools.some((t) => isSiteToolName(t.name))) {
+    for (const n of siteToolsFor(reaText ?? userMessage, selectedNames.has('web_fetch'))) selectedNames.add(n)
+  }
+
   // Filter by permissions (blocked categories excluded)
   const available = allTools.filter(t => permissions[t.category] !== 'blocked')
 
@@ -471,7 +487,7 @@ export function selectRelevantTools(
 
   // Small-Model Mode (Knob 1): cap the catalog when maxTools is set. No-op
   // (returns `selected` unchanged) when unset — default behaviour preserved.
-  return applyMaxTools(selected, maxTools, undefined, mentionedToolNames(userMessage, allTools))
+  return applyMaxTools(selected, maxTools, undefined, pinnedToolNames(userMessage, allTools, reaText))
 }
 
 /**
@@ -509,7 +525,13 @@ export function gateCreateTools<T extends { name: string }>(
   // run has no more use for them than a refactor.
   const reopened = opened === false || opened === true ? null : new Set(opened)
   const msg = userMessage.toLowerCase()
+  // Fork: the security box's tools follow their own rule, which knows the
+  // connected sites (lib/sitebox/sitebox.ts). A coding step carries them on
+  // a turn about the box or a connected site and while its window is open,
+  // never as a ride-along of web_fetch, which every coding step has.
+  const siteTools = defs.some((t) => isSiteToolName(t.name)) ? new Set(siteToolsFor(userMessage, false)) : null
   return defs.filter((t) => {
+    if (siteTools && isSiteToolName(t.name)) return siteTools.has(t.name) || msg.includes(t.name)
     const words = GATE_KEYWORDS[t.name]
     if (!words) return true
     if (opened === true && !ON_DEMAND_TOOLS.has(t.name)) return true
@@ -534,6 +556,21 @@ export function wantsMediaTools(userMessage: string): boolean {
 function mentionedToolNames(userMessage: string, tools: MCPToolDefinition[]): string[] {
   const msg = userMessage.toLowerCase()
   return tools.filter((t) => msg.includes(t.name.toLowerCase())).map((t) => t.name)
+}
+
+/**
+ * The names that outrank a small model's cap: the tools the user named
+ * verbatim and, in the fork, the security box's tools on a turn about the
+ * box or a connected site. They are registered last, so the cap would cut
+ * exactly the tools such a turn is about. A window that merely stays open
+ * pins nothing: that outlasts the turn that opened it.
+ */
+function pinnedToolNames(userMessage: string, tools: MCPToolDefinition[], routeText?: string): string[] {
+  const names = mentionedToolNames(userMessage, tools)
+  if (tools.some((t) => isSiteToolName(t.name)) && siteTurn(routeText ?? userMessage)) {
+    for (const t of tools) if (isSiteToolName(t.name) && !names.includes(t.name)) names.push(t.name)
+  }
+  return names
 }
 
 /**
@@ -645,7 +682,7 @@ export async function selectRelevantToolsAsync(
 ): Promise<MCPToolDefinition[]> {
   const threshold = opts?.embeddingThreshold ?? EMBEDDING_ROUTING_THRESHOLD
   const available = allTools.filter((t) => permissions[t.category] !== 'blocked')
-  const pinned = mentionedToolNames(userMessage, available)
+  const pinned = pinnedToolNames(userMessage, available, opts?.reaText)
   if (!opts?.embed || available.length <= threshold) {
     return applyMaxTools(selectRelevantTools(userMessage, allTools, permissions, undefined, opts?.reaText), opts?.maxTools, opts?.prefer ? [...opts.prefer] : undefined, pinned)
   }
@@ -657,12 +694,15 @@ export async function selectRelevantToolsAsync(
       { topN: opts.topN ?? 10, alwaysInclude: ALWAYS_INCLUDE },
     )
     const keyword = selectRelevantTools(userMessage, allTools, permissions, undefined, opts?.reaText)
-    const union = new Set<string>([...semanticNames, ...keyword.map((t) => t.name)])
+    // Fork: the security box's tools follow their own rule, which is in the
+    // keyword pick (siteToolsFor). A likeness of words does not offer them.
+    const semantic = semanticNames.filter((n) => !isSiteToolName(n))
+    const union = new Set<string>([...semantic, ...keyword.map((t) => t.name)])
     const selected = available.filter((t) => union.has(t.name))
     const keywordNames = new Set(keyword.map((t) => t.name))
     const rank = opts.prefer
-      ? [...opts.prefer.filter((n) => keywordNames.has(n)), ...semanticNames]
-      : semanticNames
+      ? [...opts.prefer.filter((n) => keywordNames.has(n)), ...semantic]
+      : semantic
     // Small-Model Mode (Knob 1): cap the union to maxTools, filling from
     // embedding-rank order so the most relevant tools survive. No-op when
     // maxTools is unset → `selected` (and its original order) is returned

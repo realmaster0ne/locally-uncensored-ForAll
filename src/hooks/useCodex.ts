@@ -68,6 +68,7 @@ import {
   parseAgentCommand, parseLoopSpec, buildLoopRecheck,
   loopPassSaysDone,
 } from '../lib/agent-commands'
+import { runSiteBoxCommand } from '../lib/sitebox/sitebox-command'
 import { useGenerationStore } from '../stores/generationStore'
 import { runInLane } from '../lib/run-slot'
 import { laneOf, currentLaneFacts } from '../lib/run-lane-of-model'
@@ -108,6 +109,7 @@ import { useSkillStore } from '../stores/skillStore'
 import type { MCPToolDefinition } from '../api/mcp/types'
 import { TOOL_SEARCH, TOOL_SEARCH_DEF, briefFor, clearUnlockedTools, runToolSearch, withToolSearch } from '../lib/tool-search'
 import { reaRoutingText } from '../lib/plugins/rea-tools'
+import { gateCraftTools } from '../lib/plugins/craft-tools'
 import { generateEmbeddings } from '../api/rag'
 import { truncateToolResult } from '../lib/truncate-tool-result'
 import { toolCallCapMs, raceWithToolTimeout, SHELL_EXECUTE_DEFAULT_TIMEOUT_MS } from '../lib/tool-timeout'
@@ -413,6 +415,18 @@ export function useCodex() {
     // through unchanged. (They were briefly wired into the normal chat — the owner
     // moved them here, where they belong.)
     const slash = parseAgentCommand(rawInstruction)
+    // /securitybox (fork addition): the connected sites, as a dialog. Nothing
+    // for a model, and it needs no chat and no lane, so it is answered before
+    // any of that. A turn the paired phone started gets a line instead.
+    if (slash?.command.handledLocally && slash.command.name === 'securitybox') {
+      const at = useChatStore.getState().activeConversationId
+      const line = runSiteBoxCommand(at, slash.args)
+      if (line && at) {
+        useChatStore.getState().addMessage(at, { id: uuid(), role: 'system', notice: 'info', content: rawInstruction, timestamp: Date.now() })
+        useChatStore.getState().addMessage(at, { id: uuid(), role: 'system', notice: 'info', content: line, timestamp: Date.now() })
+      }
+      return
+    }
     const instruction = slash ? slash.expanded : rawInstruction
     const displayInstruction = slash ? rawInstruction : opts?.displayContent
     // `readOnly` used to be documentation. Now it strips the mutating tools for
@@ -1712,7 +1726,12 @@ export function useCodex() {
           searchCatalog = codexTools
           // C60: on a turn about LU itself the self-control tools come back
           // past the cap, before C59's skills and tool_search are added.
-          const skilled = withSkillTools(withSelfControlTools(gatedDefs, codexTools, lastUserMsg), codexTools, {
+          // Fork: Craft Anything's tools stay in the list on a turn about
+          // them and leave it on any other (lib/plugins/craft-tools.ts). A
+          // gate after the routing like the two above, because a hosted
+          // model's list comes through the routing whole.
+          const craftGated = gateCraftTools(gatedDefs, reaText)
+          const skilled = withSkillTools(withSelfControlTools(craftGated, codexTools, lastUserMsg), codexTools, {
             skills: useSkillStore.getState().activeSkills().length > 0,
             propose: codexProfile === 'full',
           })
@@ -1923,9 +1942,13 @@ export function useCodex() {
           // prompt, the exact catalog length LongFuncEval says they choke on.
           // `instruction`, not the newest user-role message: same reason as the
           // native path above, steers and nudges are pushed as role 'user'.
-          const hermesTools = gateCreateTools(
+          // Fork: Craft Anything's tools are in this prompt on a turn about
+          // them and on no other (lib/plugins/craft-tools.ts).
+          const hermesTools = gateCraftTools(gateCreateTools(
             toolRegistry.toHermesToolDefs(permissions), instruction, createGateOpened,
-          ).filter(
+          ), reaRoutingText(instruction, (useChatStore.getState().conversations
+            .find((c) => c.id === convId)?.messages ?? [])
+            .filter((m) => m.role === 'user').map((m) => m.content))).filter(
             (t) => {
               const def = toolRegistry.getToolByName(t.name)
               if (!def) return true

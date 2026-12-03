@@ -298,7 +298,7 @@ describe('where the section stands', () => {
     const providers = page.indexOf('<Section title="Providers" defaultOpen>')
     expect(cards).toBeGreaterThan(page.indexOf("tab === 'backends'"))
     expect(providers).toBeGreaterThan(cards)
-    const flags = { gpuPicker: true, builtinExpert: true, comfyui: true, agentMode: true, agentWorkflows: true, mediaTimeouts: true, chatTimeout: true, watchers: true }
+    const flags = { gpuPicker: true, builtinExpert: true, comfyui: true, agentMode: true, agentWorkflows: true, mediaTimeouts: true, chatTimeout: true, watchers: true, siteBox: true }
     expect(sectionsFor('backends', flags).slice(0, 2)).toEqual(['Cloud APIs', 'Providers'])
   })
 

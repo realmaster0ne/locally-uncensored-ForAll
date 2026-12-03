@@ -105,6 +105,8 @@ import { usePageMemoryStore } from '../../stores/pageMemoryStore'
 import { SeparateComfyInstall, COMFY_PATH_CONNECT_HINT } from './SeparateComfyInstall'
 import { GitInstallButton } from '../ui/GitInstallButton'
 import { isGitMissing } from '../../lib/git-missing'
+import { siteBoxExistsHere } from '../../lib/sitebox/sitebox'
+import { SiteBoxPanel } from '../sitebox/SiteBoxPanel'
 
 // ── User profile picture (Appearance) ───────────────────────────
 // Self-contained like HfDownloadPathSetting. Stores the picture as a
@@ -1871,6 +1873,7 @@ export function SettingsPage() {
     mediaTimeouts: settings.appMode !== 'cloud',
     chatTimeout: settings.appMode !== 'cloud',
     watchers: isTauri(),
+    siteBox: siteBoxExistsHere(),
   }
 
   return (
@@ -2637,6 +2640,13 @@ export function SettingsPage() {
             </Section>
           )}
 
+          {/* Fork addition: the security box. The same list `/securitybox` opens. */}
+          {FEATURE_FLAGS.AGENT_MODE && sectionFlags.siteBox && (
+            <Section title="Connected sites">
+              <SiteBoxPanel testId="site-box-settings" />
+            </Section>
+          )}
+
           {FEATURE_FLAGS.AGENT_MODE && (
             <Section title="Coding Agent">
               <CodexAgentSettings />
@@ -2794,6 +2804,11 @@ export function UpdateSection() {
   const showUpdate = updateAvailable && latestIsActuallyNewer
   const reopenReleaseNotes = useReleaseNotesStore((s) => s.reopen)
 
+  // Fork: the two halves of the version row, written once for the two
+  // variants of this section below. They look as they did.
+  const versionLabel = <span className="text-[0.65rem] text-gray-500">Current Version</span>
+  const versionValue = <span className="text-[0.65rem] text-gray-300 font-mono">v{currentVersion}</span>
+
   // Fork: this build does not update itself (lib/self-updates.ts). The
   // section says so instead of offering a check that would ask nobody.
   if (!selfUpdatesEnabled()) {
@@ -2801,8 +2816,8 @@ export function UpdateSection() {
       <Section title="Updates">
         <div className="space-y-2 py-2" data-testid="self-updates-off">
           <div className="flex items-center justify-between">
-            <span className="text-[0.65rem] text-gray-500">Current Version</span>
-            <span className="text-[0.65rem] text-gray-300 font-mono">v{currentVersion}</span>
+            {versionLabel}
+            {versionValue}
           </div>
           <p className="text-[0.6rem] text-gray-500 leading-relaxed">
             This build does not update itself. A new version is a build you install, so a release of the original app cannot replace this one.
@@ -2817,7 +2832,7 @@ export function UpdateSection() {
       <div className="space-y-3 py-2">
         {/* Current version */}
         <div className="flex items-center justify-between">
-          <span className="text-[0.65rem] text-gray-500">Current Version</span>
+          {versionLabel}
           <span className="flex items-center gap-2">
             {/* The sheet shows once after an update; this brings it back. */}
             {releaseNoteFor(currentVersion) && (
@@ -2825,7 +2840,7 @@ export function UpdateSection() {
                 What's new
               </button>
             )}
-            <span className="text-[0.65rem] text-gray-300 font-mono">v{currentVersion}</span>
+            {versionValue}
           </span>
         </div>
 
