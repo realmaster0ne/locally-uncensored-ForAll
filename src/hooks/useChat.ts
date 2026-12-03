@@ -69,7 +69,10 @@ import { isMultimodalUnsupportedError, MULTIMODAL_UNSUPPORTED_MESSAGE } from "..
 import type { ImageAttachment, Message } from "../types/chat"
 import { fileMessageFields, filesWithoutWorkspace, type ChatFileInput } from "../lib/chat-files"
 import { fitFilesForSend, requestTextOf } from "./chat-file-room"
-import { runSwarm, renderSwarm } from '../lib/swarm/swarm'
+import { runSwarm } from '../lib/swarm/swarm'
+import { swarmBubble, SWARM_STARTING, SWARM_STOPPED_IN_QUEUE } from '../lib/swarm/swarm-bubble'
+import { swarmStatusWord } from '../lib/swarm/swarm-view'
+import { showSwarmRun } from '../stores/swarmRunStore'
 import { swarmComplete, swarmSearch } from '../api/swarm-run'
 import { displayModelName } from '../api/providers/model-name'
 import { isGroupChat, availableGroupMembers, groupSystemPrompt, groupHistory, groupSpeakers, stripImpersonatedSpeakers, hasGroupHistory, soloSpeakers, soloTurnAuthorFields, soloHistoryTag, SOLO_HISTORY_LINE } from "../lib/group-chat"
@@ -896,7 +899,7 @@ export function useChat() {
       const userFields = fileMessageFields(content, sendFiles)
       useChatStore.getState().addMessage(convId, { id: uuid(), role: 'user', ...userFields, images, timestamp: Date.now() })
       const replyId = uuid()
-      useChatStore.getState().addMessage(convId, { id: replyId, role: 'assistant', content: '🛰️ **Swarm** · starting…', modelId: models[0], timestamp: Date.now() })
+      useChatStore.getState().addMessage(convId, { id: replyId, role: 'assistant', content: SWARM_STARTING, modelId: models[0], timestamp: Date.now() })
 
       const facts = currentLaneFacts()
       const anyLocal = models.some((m) => laneOf(m, facts) === 'local')
@@ -908,9 +911,21 @@ export function useChat() {
         useGenerationStore.getState().registerAborter(convId, myAborter)
         setIsGenerating(true)
         useGenerationStore.getState().setGenerating(convId, true)
-        const frames = frameFlush()
+        // The reply's text, the live panel in it and the status line under
+        // the transcript all follow the run through this one writer. It also
+        // writes the run's last state itself: the answer used to be handed to
+        // a frame that the end of the run then dropped (lib/swarm/swarm-bubble.ts).
+        const bubble = swarmBubble({
+          write: (text) => useChatStore.getState().updateMessageContent(convId, replyId, text),
+          show: (run) => {
+            showSwarmRun(replyId, run)
+            const word = run ? swarmStatusWord(run) : null
+            useRunActivityStore.getState().setActivity(convId, word ? { label: word, kind: 'delegating' } : null)
+          },
+          shortName: displayModelName,
+        })
         try {
-          await runSwarm({
+          bubble.end(await runSwarm({
             goal: userFields.content,
             context,
             config,
@@ -921,15 +936,11 @@ export function useChat() {
             // One local engine serves the local agents; two at once keeps it
             // busy without starving the context. Clouds take more.
             concurrency: anyLocal ? 2 : 4,
-            onProgress: (p) => frames.schedule(() => {
-              useChatStore.getState().updateMessageContent(convId, replyId, renderSwarm(p, displayModelName))
-            }),
-          })
-          frames.close()
+            onProgress: bubble.onProgress,
+            onBeat: bubble.onBeat,
+          }))
         } catch (err) {
-          frames.close()
-          const e = err
-          useChatStore.getState().updateMessageContent(convId, replyId, `🛰️ **Swarm** · failed: ${e instanceof Error ? e.message : String(e)}`)
+          bubble.fail(err)
         } finally {
           const stillOwnsSlot = useGenerationStore.getState().aborters[convId] === myAborter
           if (stillOwnsSlot) useGenerationStore.getState().clearAborter(convId)
@@ -940,8 +951,11 @@ export function useChat() {
           })
         }
       })
-      if (laneOutcome === 'cancelled-while-queued' && activeChatRuns.get(convId) === myRunToken) {
-        activeChatRuns.delete(convId)
+      if (laneOutcome === 'cancelled-while-queued') {
+        // Stop took the round out of the queue before a single agent ran. Its
+        // reply still said "starting", which nothing was going to change.
+        useChatStore.getState().updateMessageContent(convId, replyId, SWARM_STOPPED_IN_QUEUE)
+        if (activeChatRuns.get(convId) === myRunToken) activeChatRuns.delete(convId)
       }
       return true
     } finally {

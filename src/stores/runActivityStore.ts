@@ -19,8 +19,9 @@ export interface RunActivity {
   label: string
   /** A count that grows while the label stands (the call's size); shown, not announced. */
   detail?: string
-  /** A named state of the run. Without it the label is a call being written. */
-  kind?: 'compacting' | 'retrying' | 'reading' | 'thinking'
+  /** A named state of the run. Without it the label is a call being written.
+   *  'delegating' is a swarm at work (fork addition). */
+  kind?: 'compacting' | 'retrying' | 'reading' | 'thinking' | 'delegating'
   /** A sentence under the line when the wait needs explaining (B26: a local
    *  model that does not fit on the graphics card). Shown, not announced. */
   hint?: string
