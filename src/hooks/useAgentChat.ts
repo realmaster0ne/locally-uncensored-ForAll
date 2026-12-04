@@ -1285,12 +1285,24 @@ export function useAgentChat() {
     })
     // C59 A2: a local model up to ~35B gets the compact profile (short tool
     // list, one-line descriptions, tool_search), decided once per run.
+    // Fork, 04.12.2026: so does any run whose whole tool catalogue would take
+    // more than a quarter of its window (lib/agent-profile.ts,
+    // catalogCrowdsWindow). 81 tools on a 25K cloud window left the messages
+    // nothing, and every step then went out with the whole run.
+    const profileWindow: number = await resolveAgentNumCtx(modelId, providerId, settings.contextWindowOverride, activeModel).catch(() => 0)
+    const fullCatalogTokens = estimateTokens(JSON.stringify(
+      toolRegistry.getAvailableTools(permissions)
+        .filter((t) => toolMatchesCurated(t.name))
+        .map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema } })),
+    ))
     const agentProfile = agentProfileFor({
       smallModelMode: settings.smallModelMode,
       compactAuto: settings.agentCompactAuto,
       local: isLocalModelByName(activeModel),
       modelName: activeModel,
       parameterSize: (useModelStore.getState().models.find((m) => m.name === activeModel) as { details?: { parameter_size?: string } } | undefined)?.details?.parameter_size,
+      windowTokens: profileWindow,
+      catalogTokens: fullCatalogTokens,
     })
     const compactRun = agentProfile === 'compact'
     clearUnlockedTools(convId)
@@ -2048,16 +2060,6 @@ export function useAgentChat() {
             keepWhole: neededAgain,
           })
           sendMessages = built.messages
-          // The last check (lib/fit-to-window.ts): against the model's own
-          // window, never past it. Ollama would cut the start silently.
-          {
-            const fit = fitToWindow(sendMessages, calib.budget(agentCtx), catalogTokens, {
-              steady: isPaidProvider(providerId, sendsToALanBackend(providerId, activeModel)),
-            })
-            if (!fit.fits) throw new ContextFullError(fit.tokens, agentCtx)
-            sendMessages = fit.messages
-            stepEstimate = fit.tokens
-          }
           trimmedReadKeys = new Set(built.trimmedKeys)
           if (convId) {
             useSendSizeStore.getState().report(convId, {
@@ -2097,7 +2099,22 @@ export function useAgentChat() {
             }
           }
         } catch {
+          // Building is best-effort; fall through with the raw history.
           sendMessages = agentMessages.slice()
+        }
+        // The last check (lib/fit-to-window.ts): against the model's own
+        // window, never past it. Ollama would cut the start silently.
+        // Outside the best-effort catch above, as in the Code tab (fork,
+        // 04.12.2026): inside it, the error it throws was caught there and
+        // the step went out with the raw history, the whole run, unmeasured.
+        // On the owner's PC that was 44k tokens a step on a 25K window.
+        {
+          const fit = fitToWindow(sendMessages, calib.budget(agentCtx), catalogTokens, {
+            steady: isPaidProvider(providerId, sendsToALanBackend(providerId, activeModel)),
+          })
+          if (!fit.fits) throw new ContextFullError(fit.tokens, agentCtx)
+          sendMessages = fit.messages
+          stepEstimate = fit.tokens
         }
         sendMessages = injectPersonaNote(sendMessages, personaNote)
         // Phone only (lib/phone-context-fit.ts): the window of the model on a
