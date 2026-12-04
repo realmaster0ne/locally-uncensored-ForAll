@@ -84,6 +84,7 @@ import { sendsToALanBackend } from '../lib/lan-openai-slot'
 import { speaksOpenAIProtocol } from '../api/providers/compat-id'
 import { useSendSizeStore } from '../stores/sendSizeStore'
 import { resolveAgentNumCtx } from '../lib/agent-num-ctx'
+import { heldWindow, learnHeldWindow, refitForServer, retryWindowFor, MAX_AGENT_OVERFLOW_RETRIES } from '../lib/agent-core/held-window'
 import { ensureBuiltinAgentCtx } from '../api/builtin-ensure'
 import { ensureImagePartLoaded, explainImageRefusal } from '../api/image-part-heal'
 import { approvalIsMoot } from '../api/mcp/builtin-tools'
@@ -1285,12 +1286,24 @@ export function useAgentChat() {
     })
     // C59 A2: a local model up to ~35B gets the compact profile (short tool
     // list, one-line descriptions, tool_search), decided once per run.
+    // Fork, 04.12.2026: so does any run whose whole tool catalogue would take
+    // more than a quarter of its window (lib/agent-profile.ts,
+    // catalogCrowdsWindow). 81 tools on a 25K cloud window left the messages
+    // nothing, and every step then went out with the whole run.
+    const profileWindow: number = heldWindow(activeModel, await resolveAgentNumCtx(modelId, providerId, settings.contextWindowOverride, activeModel).catch(() => 0))
+    const fullCatalogTokens = estimateTokens(JSON.stringify(
+      toolRegistry.getAvailableTools(permissions)
+        .filter((t) => toolMatchesCurated(t.name))
+        .map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema } })),
+    ))
     const agentProfile = agentProfileFor({
       smallModelMode: settings.smallModelMode,
       compactAuto: settings.agentCompactAuto,
       local: isLocalModelByName(activeModel),
       modelName: activeModel,
       parameterSize: (useModelStore.getState().models.find((m) => m.name === activeModel) as { details?: { parameter_size?: string } } | undefined)?.details?.parameter_size,
+      windowTokens: profileWindow,
+      catalogTokens: fullCatalogTokens,
     })
     const compactRun = agentProfile === 'compact'
     clearUnlockedTools(convId)
@@ -1885,9 +1898,12 @@ export function useAgentChat() {
         // The window of this run, as a number for the budgets below. What an
         // Ollama model is SENT is the same number, resolved where the request
         // is built from `window: 'agent'` (api/ollama.ts).
-        const agentCtx: number = await resolveAgentNumCtx(
+        // Fork, 04.12.2026: held under what the model's server showed it
+        // holds, once a step was refused as too long (agent-core/held-window).
+        const resolvedCtx: number = await resolveAgentNumCtx(
           modelId, providerId, settings.contextWindowOverride, activeModel,
         )
+        const agentCtx: number = heldWindow(activeModel, resolvedCtx)
         // R5-10/R5-11: this chat's own sampling, falling back to the Settings
         // page for whatever field it never touched. buildSamplingRequest
         // omits a field left at the app default; Small-Model Mode below
@@ -2048,16 +2064,6 @@ export function useAgentChat() {
             keepWhole: neededAgain,
           })
           sendMessages = built.messages
-          // The last check (lib/fit-to-window.ts): against the model's own
-          // window, never past it. Ollama would cut the start silently.
-          {
-            const fit = fitToWindow(sendMessages, calib.budget(agentCtx), catalogTokens, {
-              steady: isPaidProvider(providerId, sendsToALanBackend(providerId, activeModel)),
-            })
-            if (!fit.fits) throw new ContextFullError(fit.tokens, agentCtx)
-            sendMessages = fit.messages
-            stepEstimate = fit.tokens
-          }
           trimmedReadKeys = new Set(built.trimmedKeys)
           if (convId) {
             useSendSizeStore.getState().report(convId, {
@@ -2097,7 +2103,30 @@ export function useAgentChat() {
             }
           }
         } catch {
+          // Building is best-effort; fall through with the raw history.
           sendMessages = agentMessages.slice()
+        }
+        // The last check (lib/fit-to-window.ts): against the model's own
+        // window, never past it. Ollama would cut the start silently.
+        // Outside the best-effort catch above, as in the Code tab (fork,
+        // 04.12.2026): inside it, the error it throws was caught there and
+        // the step went out with the raw history, the whole run, unmeasured.
+        // On the owner's PC that was 44k tokens a step on a 25K window.
+        {
+          const fit = fitToWindow(sendMessages, calib.budget(agentCtx), catalogTokens, {
+            steady: isPaidProvider(providerId, sendsToALanBackend(providerId, activeModel)),
+          })
+          // A provider that bills has a window of its own, mostly larger
+          // than the number set here, and goes on with the shortened window:
+          // the newest result alone can be larger than the set window, and
+          // that step went through before as well. What it no longer does is
+          // send the whole run. A model on this machine is not sent more than
+          // its window: Ollama would cut the start without a word.
+          if (!isPaidProvider(providerId, sendsToALanBackend(providerId, activeModel))) {
+            if (!fit.fits) throw new ContextFullError(fit.tokens, agentCtx)
+          }
+          sendMessages = fit.messages
+          stepEstimate = fit.tokens
         }
         sendMessages = injectPersonaNote(sendMessages, personaNote)
         // Phone only (lib/phone-context-fit.ts): the window of the model on a
@@ -2115,6 +2144,31 @@ export function useAgentChat() {
         // minute, and a silent gap reads as a freeze (which is exactly the
         // complaint the credits work came from). Only a wait the SERVER asked
         // for gets a line; the 1.5 s connection-blip ladder is not worth one.
+        // Fork, 04.12.2026: the server holds less than this step (a local
+        // model loaded with a smaller window than the app planned with). The
+        // step goes out again, shortened to what the server said it holds,
+        // and the number is kept for every later step. False: not that case,
+        // or nothing left to shorten; the caller then throws as before.
+        let overflowRetries = 0
+        const refitAfterOverflow = (err: unknown): boolean => {
+          if (overflowRetries >= MAX_AGENT_OVERFLOW_RETRIES || abort.signal.aborted) return false
+          const retry = retryWindowFor(err, stepEstimate)
+          if (!retry) return false
+          const fit = refitForServer(sendMessages, retry.window, catalogTokens)
+          if (!fit.fits || fit.tokens >= stepEstimate) return false
+          overflowRetries++
+          learnHeldWindow(activeModel, resolvedCtx, retry.overflow.window!)
+          sendMessages = fit.messages
+          stepEstimate = fit.tokens
+          log.warn('agent.context_overflow_retry', { provider: providerId, window: retry.overflow.window, promptTokens: retry.overflow.promptTokens, next: fit.tokens })
+          addBlock(runState, convId!, assistantMessage.id, {
+            id: uuid(),
+            phase: 'reflection',
+            content: `↻ Context full (the model holds ${retry.overflow.window} tokens): shortened this step and sent it again. The next steps are built for that window.`,
+            timestamp: Date.now(),
+          })
+          return true
+        }
         const announceWait = (err: unknown, ms: number) => {
           const asked = (err as { retryAfterMs?: unknown } | null)?.retryAfterMs
           if (typeof asked !== 'number' || ms < 3000) return
@@ -2339,6 +2393,7 @@ export function useAgentChat() {
                   )
                   break
                 }
+                if (refitAfterOverflow(thinkErr)) continue
                 // Retry ONLY transient failures. A deterministic client error
                 // (context overflow, empty wallet) repeats itself, so it has to
                 // surface at once instead of costing the user two backoffs.
@@ -2434,6 +2489,7 @@ export function useAgentChat() {
                   log.warn('agent.server_loop_cut_retry', { provider: providerId, cuts: serverLoopCuts })
                   continue
                 }
+                if (refitAfterOverflow(thinkErr)) continue
                 const transient = asString(prop(thinkErr, 'name')) !== 'AbortError' && !isTerminalModelError(thinkErr) && !cutByModelSwitch(convId)
                 if (transient && connRetries < 2) {
                   connRetries++

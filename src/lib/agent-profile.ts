@@ -6,7 +6,9 @@
  * - 'compact' a local model of up to ~35B, automatically: the normal prompt,
  *             a short tool list with one-line descriptions plus tool_search,
  *             results capped at 16 000 characters.
- * - 'full'    everything else, cloud and big local models: unchanged.
+ * - 'full'    everything else, cloud and big local models: unchanged,
+ *             unless the whole tool catalogue would take more than a quarter
+ *             of the run's window: then 'compact' (catalogCrowdsWindow).
  *
  * Why automatic: Small-Model Mode is off by default (lib/constants.ts) and a
  * user with a 9B model never finds it, so a 9B saw the same ~5k tokens of
@@ -69,10 +71,39 @@ export interface ProfileInput {
   local: boolean
   modelName: string
   parameterSize?: string | null
+  /** The window of this run in tokens, when known (0 or unset: unknown). */
+  windowTokens?: number
+  /** What the whole tool catalogue of this run would cost per step, in tokens. */
+  catalogTokens?: number
+}
+
+/**
+ * The share of the window the whole tool catalogue may take before a run gets
+ * the compact profile, whatever the model (fork, 04.12.2026).
+ *
+ * Measured on the owner's PC: an Agent run on a cloud model with a 25K window
+ * offered all 81 tools. Their schemas took most of the window, the messages
+ * were left the 4k floor, the size check before sending failed on every step
+ * and the step went out with the whole run instead: 44k tokens a step, 2.0M
+ * in 48 steps, and the summary in the middle of the run had nothing to
+ * summarise. With a quarter of the window for the tools, three quarters stay
+ * for the task, and the short list still reaches every tool through
+ * tool_search.
+ */
+export const CATALOG_WINDOW_SHARE = 0.25
+
+/** Would the whole catalogue take more than its share of this window? */
+export function catalogCrowdsWindow(catalogTokens: number | undefined, windowTokens: number | undefined): boolean {
+  if (!(typeof windowTokens === 'number' && Number.isFinite(windowTokens) && windowTokens > 0)) return false
+  if (!(typeof catalogTokens === 'number' && Number.isFinite(catalogTokens) && catalogTokens > 0)) return false
+  return catalogTokens > windowTokens * CATALOG_WINDOW_SHARE
 }
 
 export function agentProfileFor(input: ProfileInput): AgentProfile {
   if (input.smallModelMode) return 'tiny'
+  // Not a question of the model's skill but of room, so it holds for a cloud
+  // model too, and the switch for local models does not turn it off.
+  if (catalogCrowdsWindow(input.catalogTokens, input.windowTokens)) return 'compact'
   if (input.compactAuto === false || !input.local) return 'full'
   const b = paramsBillions(input.modelName, input.parameterSize)
   // Unknown size on this machine: compact. Most local models are small, and a
