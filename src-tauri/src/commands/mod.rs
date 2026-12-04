@@ -92,6 +92,11 @@ pub mod plugin_craft;
 // the person, each in a data folder of its own. A window of the desktop app.
 #[cfg(desktop)]
 pub mod sitebox;
+// Import projects (fork addition): a folder, a zip or a repository becomes a
+// folder of its own in the agent workspace. Needs the system's file dialog
+// and git, which a phone does not have.
+#[cfg(desktop)]
+pub mod project_import;
 pub mod memory_snapshots;
 // What a phone must not run, and the check in front of every command.
 pub mod mobile_guard;
