@@ -2112,7 +2112,15 @@ export function useAgentChat() {
           const fit = fitToWindow(sendMessages, calib.budget(agentCtx), catalogTokens, {
             steady: isPaidProvider(providerId, sendsToALanBackend(providerId, activeModel)),
           })
-          if (!fit.fits) throw new ContextFullError(fit.tokens, agentCtx)
+          // A provider that bills has a window of its own, mostly larger
+          // than the number set here, and goes on with the shortened window:
+          // the newest result alone can be larger than the set window, and
+          // that step went through before as well. What it no longer does is
+          // send the whole run. A model on this machine is not sent more than
+          // its window: Ollama would cut the start without a word.
+          if (!isPaidProvider(providerId, sendsToALanBackend(providerId, activeModel))) {
+            if (!fit.fits) throw new ContextFullError(fit.tokens, agentCtx)
+          }
           sendMessages = fit.messages
           stepEstimate = fit.tokens
         }

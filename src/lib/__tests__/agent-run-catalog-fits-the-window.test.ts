@@ -55,6 +55,12 @@ describe('the Agent tab measures every request it sends', () => {
     expect(src.slice(bestEffort, fit)).not.toMatch(/\}\s*catch\s*[({]/)
   })
 
+  it('a model on this machine is never sent more than its window; a billing provider goes on with the shortened window, not the whole run', () => {
+    const fit = src.indexOf('fitToWindow(sendMessages, calib.budget(agentCtx), catalogTokens, {')
+    const after = src.slice(fit, fit + 2500)
+    expect(after).toMatch(/if \(!isPaidProvider\(providerId, sendsToALanBackend\(providerId, activeModel\)\)\) \{\s*if \(!fit\.fits\) throw new ContextFullError\(fit\.tokens, agentCtx\)\s*\}\s*sendMessages = fit\.messages/)
+  })
+
   it('the profile is told the window and the size of the whole catalogue', () => {
     expect(src).toMatch(/windowTokens: profileWindow,/)
     expect(src).toMatch(/catalogTokens: fullCatalogTokens,/)
