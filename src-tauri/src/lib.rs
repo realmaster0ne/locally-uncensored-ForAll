@@ -949,6 +949,19 @@ pub fn run() {
             commands::sitebox::sitebox_scroll,
             #[cfg(desktop)]
             commands::sitebox::sitebox_follow,
+            // Fork: import projects into the agent workspace (commands/project_import.rs).
+            #[cfg(desktop)]
+            commands::project_import::project_import_pick_folder,
+            #[cfg(desktop)]
+            commands::project_import::project_import_pick_zips,
+            #[cfg(desktop)]
+            commands::project_import::project_import_check_git,
+            #[cfg(desktop)]
+            commands::project_import::project_import_run,
+            #[cfg(desktop)]
+            commands::project_import::project_import_cancel,
+            #[cfg(desktop)]
+            commands::project_import::project_import_drop_keys,
             // Fork: dated memory snapshots (commands/memory_snapshots.rs).
             commands::memory_snapshots::memory_snapshot_write,
             commands::memory_snapshots::memory_snapshot_list,

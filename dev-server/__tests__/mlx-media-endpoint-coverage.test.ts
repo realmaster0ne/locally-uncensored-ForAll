@@ -258,6 +258,14 @@ describe('endpointMap covers every backendCall/invokeMedia site the frontend can
     'sitebox_add', 'sitebox_allow_once', 'sitebox_close', 'sitebox_follow', 'sitebox_list',
     'sitebox_lookup', 'sitebox_open', 'sitebox_read', 'sitebox_remove', 'sitebox_scroll',
     'sitebox_signin', 'sitebox_signin_done',
+    // Import projects (fork addition, commands/project_import.rs): the
+    // system's folder dialog, a copy on this computer and Git. The window
+    // offers its buttons only where projectImport().available() holds
+    // (api/project-import.ts), which is the desktop app, and the browser
+    // build says so instead. It has no dialog to open and nothing to copy
+    // into, so there is no dev route to add.
+    'project_import_cancel', 'project_import_check_git', 'project_import_drop_keys',
+    'project_import_pick_folder', 'project_import_pick_zips', 'project_import_run',
     'exit_app', 'file_read', 'find_orphan_downloads', 'fix_comfyui_cors', 'funnel_ping',
     'get_comfy_gpu_status', 'get_current_time', 'import_local_model', 'install_character_trainer',
     'install_lmstudio', 'install_lmstudio_status', 'install_method', 'install_python',

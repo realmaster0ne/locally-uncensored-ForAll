@@ -22,6 +22,8 @@ import { craftRuns, useCraftRuntime } from '../../lib/plugins/craft-state'
 import { createChatLive, createInChatOf, createSupport, servedWindowOf } from '../../lib/create/chat-switch'
 import { useCreateChatReleased } from '../../lib/create/chat-release'
 import { NeuronPluginRow } from './NeuronPluginRow'
+import { useProjectImport } from '../../stores/projectImportStore'
+import { isRunning } from '../../lib/project-import/project-import'
 
 /** Whether the Plugins menu carries REA: desktop app, Agent or Code only. */
 export function reaInPlugins(desktop: boolean, agentTools: boolean): boolean {
@@ -34,6 +36,13 @@ export function craftInPlugins(desktop: boolean, phone: boolean, agentTools: boo
   return desktop && !phone && agentTools
 }
 
+/** Whether the Plugins menu carries Import projects (fork): on a computer,
+ *  in every surface. It needs the system's folder dialog and Git, and it is
+ *  no tool of a model, so it does not depend on Agent. */
+export function importInPlugins(desktop: boolean, phone: boolean): boolean {
+  return desktop && !phone
+}
+
 /** The line next to the greyed Create switch in a group chat. */
 export const CREATE_GROUP_REASON = 'Not available in a group chat.'
 
@@ -42,6 +51,8 @@ export const CREATE_GROUP_REASON = 'Not available in a group chat.'
 const ReaPluginRow = lazy(() => import('./ReaPluginRow').then((m) => ({ default: m.ReaPluginRow })))
 // Craft Anything's row (fork), the same way.
 const CraftPluginRow = lazy(() => import('./CraftPluginRow').then((m) => ({ default: m.CraftPluginRow })))
+// Import projects' row (fork), the same way.
+const ImportPluginRow = lazy(() => import('./ImportPluginRow').then((m) => ({ default: m.ImportPluginRow })))
 
 /** A persona switch without an open chat has nothing to hold its state. */
 export const PERSONA_NO_CHAT_REASON = 'Open a chat first: the persona is set per chat.'
@@ -192,7 +203,11 @@ export function PluginsDropdown({
   // in every surface: Chat, Agent and Code all talk to the same engine.
   const neuronsShown = isTauri()
   const neuronsOn = useSettingsStore((s) => s.settings.neuronsPluginEnabled === true && s.settings.appMode !== 'cloud') && neuronsShown
-  const anyPluginActive = !!(isCavemanActive || isPersonaActive || isGroupActive || swarm || createOn || reaOn || craftOn || neuronsOn)
+  // Import projects (fork): a window and a run, no setting. The dot is for a
+  // run that goes on behind a closed window.
+  const importShown = importInPlugins(isTauri(), isMobile())
+  const importOn = useProjectImport((s) => s.open || isRunning(s.list)) && importShown
+  const anyPluginActive = !!(isCavemanActive || isPersonaActive || isGroupActive || swarm || createOn || reaOn || craftOn || neuronsOn || importOn)
 
   // The Neurons hint of 3.1.0 (lib/neurons-hint.ts, remove in 3.1.1).
   const neuronsAvailable = useSettingsStore((s) => s.settings.appMode !== 'cloud') && neuronsShown
@@ -240,6 +255,7 @@ export function PluginsDropdown({
               {reaOn && <div data-testid="plugins-dot-rea" className="w-1 h-1 rounded-full bg-teal-400" />}
               {craftOn && <div data-testid="plugins-dot-craft" className="w-1 h-1 rounded-full bg-orange-400" />}
               {neuronsOn && <div data-testid="plugins-dot-neurons" className="w-1 h-1 rounded-full bg-sky-400" />}
+              {importOn && <div data-testid="plugins-dot-import" className="w-1 h-1 rounded-full bg-emerald-400" />}
               {/* Rosa, nicht mehr Bernstein: die vier Punkte sind Kategorien,
                   keine Zustaende, und Gelb hat hier nie eine Warnung gemeint.
                   Blau, Gruen und Violett waren schon vergeben, Rot gehoert
@@ -291,6 +307,9 @@ export function PluginsDropdown({
 
             {/* ── Neurons, the neuron tweaker (3.1.0) ─────────── */}
             {neuronsShown && <NeuronPluginRow hint={hint.row} onOpenWindow={() => setMenuOpen(false)} />}
+
+            {/* ── Import projects into the agent workspace (fork) ── */}
+            {importShown && <Suspense fallback={null}><ImportPluginRow onOpenWindow={() => setMenuOpen(false)} /></Suspense>}
 
             {/* ── Caveman Mode ────────────────────────────── */}
             <PluginRow

@@ -73,6 +73,7 @@ import { useNeuronPluginSync } from '../../hooks/useNeuronPlugin'
 import { NeuronWindowHost } from '../neuron/NeuronWindowHost'
 import { NebulaDeck } from '../deck/NebulaDeck'
 import { SiteBoxModal } from '../sitebox/SiteBoxPanel'
+import { ProjectImportHost } from '../import/ProjectImportHost'
 import { CosmicBackdrop } from '../cosmic/CosmicBackdrop'
 
 // Aus der Komponente herausgezogen: `new Set(STORE_KEYS)` entstand bei jedem
@@ -1270,6 +1271,10 @@ export function AppShell() {
       {/* The security box (fork addition): the connected sites, opened by
           `/securitybox` from any chat. */}
       <SiteBoxModal />
+      {/* Import projects (fork addition): the window the Plugins menu opens.
+          Here and not in the menu, so an import outlives the menu and the
+          tab it was started from. */}
+      <ProjectImportHost />
     </div>
   )
 }
