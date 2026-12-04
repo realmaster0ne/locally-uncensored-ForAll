@@ -13,7 +13,7 @@ export interface RunSignals {
    * default), or a named state such as a context summary or a wait before a
    * retry.
    */
-  activity?: { label: string; detail?: string; kind?: 'compacting' | 'retrying' | 'reading' | 'thinking' }
+  activity?: { label: string; detail?: string; kind?: 'compacting' | 'retrying' | 'reading' | 'thinking' | 'delegating' }
   /** The assistant message the run is filling. */
   message?: { content?: string; thinking?: string; agentBlocks?: AgentBlock[] }
 }

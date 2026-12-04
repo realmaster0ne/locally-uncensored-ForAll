@@ -66,14 +66,32 @@ describe('every place that streams into a bubble closes the frame before its own
   it('the chat, both paths', () => {
     const chat = src('useChat.ts')
     expect(chat).not.toMatch(/requestAnimationFrame\(/)
-    // Fork: the Swarm round is the third writer (progress frames), with the
-    // same close-before-own-write on its error path.
-    expect(chat.match(/frames\.schedule\(/g)).toHaveLength(3)
+    expect(chat.match(/frames\.schedule\(/g)).toHaveLength(2)
     expect(chat.match(/if \(chunk\.done\) \{\s+frames\.close\(\)/g)).toHaveLength(2)
-    expect(chat.match(/\} catch \(err\) \{\s+frames\.close\(\)/g)).toHaveLength(3)
+    expect(chat.match(/\} catch \(err\) \{\s+frames\.close\(\)/g)).toHaveLength(2)
     // After the loop, before the empty-answer lines.
     expect(chat).toMatch(/frames\.close\(\)\s+\/\/ Thought-only completion/)
     expect(chat).toMatch(/frames\.close\(\)\s+if \(!abort\.signal\.aborted && !contentAcc\.trim\(\)\)/)
+  })
+
+  it('the Swarm round (fork), through its own writer', () => {
+    // The round is a third writer of a reply. It keeps its frames in
+    // lib/swarm/swarm-bubble.ts, where the end of a run and a run that threw
+    // both close them before they write. Until 2026-12-03 the end closed them
+    // and wrote nothing: the merged answer was a pending frame, and the close
+    // dropped it.
+    const chat = src('useChat.ts')
+    expect(chat).toMatch(/bubble\.end\(await runSwarm\(\{/)
+    expect(chat).toMatch(/\} catch \(err\) \{\s+bubble\.fail\(err\)/)
+    expect(chat).toMatch(/onProgress: bubble\.onProgress,\s+onBeat: bubble\.onBeat,/)
+    const bubble = readFileSync(resolve(__dirname, '../swarm/swarm-bubble.ts'), 'utf8')
+    expect(bubble).not.toMatch(/requestAnimationFrame\(/)
+    expect(bubble.match(/frames\.schedule\(/g)).toHaveLength(1)
+    // The frame reads the newest state when it fires, not the one it was asked with.
+    expect(bubble).toMatch(/frames\.schedule\(\(\) => \{\s+if \(!latest\) return\s+const text = renderSwarm\(latest,/)
+    expect(bubble).toMatch(/end\(run\) \{\s+close\(\)\s+sinks\.write\(/)
+    expect(bubble).toMatch(/fail\(err\) \{\s+close\(\)\s+sinks\.write\(/)
+    expect(bubble).toMatch(/const close = \(\) => \{[^}]*frames\.close\(\)\s+\}/)
   })
 
   it('the Agent tab', () => {

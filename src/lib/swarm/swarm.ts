@@ -12,6 +12,13 @@
 // Ported from the owner's own "kimi-swarm" orchestrator. This module is pure:
 // the model call and the web search are passed in, so it runs the same with
 // any backend the app has (local engine, Ollama, any cloud) and in tests.
+//
+// A run also says that it is alive. Every open model call carries its sign of
+// life (SwarmCall: when it went out, how much text has come, when the last
+// piece came), every agent its times, and `onBeat` tells the caller that text
+// arrived. The owner could not tell a swarm that works from one that quit.
+
+import { formatElapsed } from '../format-elapsed'
 
 export type SwarmMission = 'general' | 'research' | 'scan' | 'code' | 'build'
 
@@ -117,6 +124,21 @@ export interface SwarmVerdict { score: number; confident: string[]; issues: stri
 
 export type SwarmWorkerState = 'waiting' | 'working' | 'checking' | 'done' | 'failed'
 
+/** An answer that ended early: at the length limit, or because the stream dropped. */
+export type SwarmCut = 'length' | 'disconnect'
+
+/** The sign of life of one open model call. */
+export interface SwarmCall {
+  /** When the request went out. */
+  startedAt: number
+  /** Characters received so far, reasoning included. */
+  chars: number
+  /** Only reasoning has arrived so far. */
+  thinking?: boolean
+  /** When text last arrived. Absent until the first piece. */
+  beatAt?: number
+}
+
 export interface SwarmWorker {
   sub: SwarmSubtask
   model: string
@@ -124,6 +146,15 @@ export interface SwarmWorker {
   output: string
   verdict?: SwarmVerdict
   error?: string
+  /** When it left the queue, and when it finished or failed. */
+  startedAt?: number
+  endedAt?: number
+  /** It is searching the web before its own call. */
+  searching?: boolean
+  /** The model call open for this agent right now: its own, or its critic's. */
+  call?: SwarmCall
+  /** Its answer ended early and is kept as far as it came. */
+  cut?: SwarmCut
 }
 
 export interface SwarmProgress {
@@ -131,10 +162,23 @@ export interface SwarmProgress {
   workers: SwarmWorker[]
   final: string
   notes: string[]
+  /** When the run began, and when it reached its last phase. */
+  startedAt?: number
+  endedAt?: number
+  /** The planner's or the merger's call while it is open. */
+  call?: SwarmCall
+}
+
+/** What a model call reports while it runs. */
+export interface SwarmCallWatch {
+  /** Text arrived: everything received so far, and whether it is reasoning only. */
+  onText?: (chars: number, thinking: boolean) => void
+  /** The answer ended early. */
+  onCut?: (why: SwarmCut) => void
 }
 
 /** One model call: system + user in, plain answer text out. */
-export type SwarmComplete = (model: string, system: string, user: string, signal: AbortSignal) => Promise<string>
+export type SwarmComplete = (model: string, system: string, user: string, signal: AbortSignal, watch?: SwarmCallWatch) => Promise<string>
 /** Web search for one query; resolves to a short text block, or '' when none. */
 export type SwarmSearch = (query: string, signal: AbortSignal) => Promise<string>
 
@@ -150,7 +194,14 @@ export interface SwarmRunInput {
   signal: AbortSignal
   /** Parallel workers at once. */
   concurrency: number
+  /** A state changed. Every call carries its own copy of the run. */
   onProgress: (p: SwarmProgress) => void
+  /** Text arrived in an open call. Called as often as text arrives, so it
+   *  hands over a way to look instead of a copy: the receiver decides how
+   *  often it does. */
+  onBeat?: (take: () => SwarmProgress) => void
+  /** The clock. Tests pass their own. */
+  now?: () => number
 }
 
 /** Best-effort JSON from model text (fences, prose around the object). */
@@ -166,7 +217,8 @@ export function parseJsonLoose<T>(text: string, fallback: T): T {
 
 const str = (v: unknown, max = 400) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
 
-export function readPlan(text: string, max: number, goal: string): SwarmSubtask[] {
+/** The subtasks a planner's answer names, or none when it names none. */
+function parsePlan(text: string, max: number): SwarmSubtask[] {
   const raw = parseJsonLoose<{ subtasks?: unknown }>(text, {}).subtasks
   const list = Array.isArray(raw) ? raw : []
   const seen = new Set<string>()
@@ -180,7 +232,14 @@ export function readPlan(text: string, max: number, goal: string): SwarmSubtask[
     out.push({ role: str(r.role, 60) || `agent-${out.length + 1}`, goal: g, deliverable: str(r.deliverable) || 'findings' })
     if (out.length >= max) break
   }
-  return out.length ? out : [{ role: 'generalist', goal, deliverable: 'a complete answer' }]
+  return out
+}
+
+const generalist = (goal: string): SwarmSubtask => ({ role: 'generalist', goal, deliverable: 'a complete answer' })
+
+export function readPlan(text: string, max: number, goal: string): SwarmSubtask[] {
+  const plan = parsePlan(text, max)
+  return plan.length ? plan : [generalist(goal)]
 }
 
 export function readVerdict(text: string): SwarmVerdict {
@@ -210,30 +269,85 @@ async function pool<T, R>(items: T[], limit: number, fn: (t: T, i: number) => Pr
 
 const MAX_WORKER_CHARS = 12_000
 
+/** The search's text, or nothing as soon as the run is stopped. A search runs
+ *  in the backend and cannot be called off from here, and a stopped run used
+ *  to go on waiting for it. */
+function untilStopped(search: Promise<string>, signal: AbortSignal): Promise<string> {
+  if (signal.aborted) return Promise.resolve('')
+  return new Promise<string>((resolve) => {
+    const stop = () => resolve('')
+    signal.addEventListener('abort', stop, { once: true })
+    void search.then((found) => {
+      signal.removeEventListener('abort', stop)
+      resolve(found)
+    })
+  })
+}
+
 export async function runSwarm(input: SwarmRunInput): Promise<SwarmProgress> {
   const { goal, config, signal } = input
+  const now = input.now ?? Date.now
   const mission = isSwarmMission(config.mission) ? config.mission : 'general'
   const models = config.models.length ? config.models : [input.fallbackModel]
   const lead = models[0]
   const agents = clampAgents(config.agents)
-  const progress: SwarmProgress = { phase: 'planning', workers: [], final: '', notes: [] }
-  const emit = () => input.onProgress({ ...progress, workers: progress.workers.map((w) => ({ ...w })) })
-  const stopped = () => {
-    progress.phase = 'stopped'
+  const progress: SwarmProgress = { phase: 'planning', workers: [], final: '', notes: [], startedAt: now() }
+  // A copy, calls included: they are counted up in place while text arrives.
+  const take = (): SwarmProgress => ({
+    ...progress,
+    notes: [...progress.notes],
+    call: progress.call && { ...progress.call },
+    workers: progress.workers.map((w) => ({ ...w, call: w.call && { ...w.call } })),
+  })
+  const emit = () => input.onProgress(take())
+  const end = (phase: 'done' | 'failed' | 'stopped') => {
+    progress.phase = phase
+    progress.endedAt = now()
     emit()
-    return progress
+    return take()
   }
+  const stopped = () => end('stopped')
   const goalWithContext = input.context ? `${input.context}\n\nCurrent request: ${goal}` : goal
-  emit()
+
+  /** One model call. Its sign of life sits on `holder.call` for as long as
+   *  the call is open, and the state goes out as it opens. */
+  const ask = async (holder: { call?: SwarmCall }, model: string, system: string, user: string): Promise<{ text: string; cut?: SwarmCut }> => {
+    const call: SwarmCall = { startedAt: now(), chars: 0 }
+    holder.call = call
+    emit()
+    let cut: SwarmCut | undefined
+    try {
+      const text = await input.complete(model, system, user, signal, {
+        onText: (chars, thinking) => {
+          call.chars = chars
+          call.thinking = thinking
+          call.beatAt = now()
+          input.onBeat?.(take)
+        },
+        onCut: (why) => { cut = why },
+      })
+      return { text, cut }
+    } finally {
+      if (holder.call === call) holder.call = undefined
+    }
+  }
 
   // 1. Plan
   let plan: SwarmSubtask[]
   try {
-    plan = readPlan(await input.complete(lead, PLANNER_SYSTEM(agents, mission), `Goal: ${goalWithContext}`, signal), agents, goal)
+    const answer = await ask(progress, lead, PLANNER_SYSTEM(agents, mission), `Goal: ${goalWithContext}`)
+    plan = parsePlan(answer.text, agents)
+    if (plan.length === 0) {
+      // Said, not silent: one agent in place of the asked number looked like a swarm that lost its agents.
+      progress.notes.push(answer.cut === 'length'
+        ? 'The plan was cut at the length limit and could not be read, so one agent took the whole goal.'
+        : 'The planner did not answer with a plan that could be read, so one agent took the whole goal.')
+      plan = [generalist(goal)]
+    }
   } catch (e) {
     if (signal.aborted) return stopped()
     progress.notes.push(`Planner failed (${e instanceof Error ? e.message : String(e)}), one agent took the whole goal.`)
-    plan = [{ role: 'generalist', goal, deliverable: 'a complete answer' }]
+    plan = [generalist(goal)]
   }
   if (signal.aborted) return stopped()
   progress.workers = plan.map((sub, i) => ({ sub, model: models[i % models.length], state: 'waiting', output: '' }))
@@ -244,22 +358,27 @@ export async function runSwarm(input: SwarmRunInput): Promise<SwarmProgress> {
   await pool(progress.workers, input.concurrency, async (w, i) => {
     if (signal.aborted) return
     w.state = 'working'
-    emit()
+    w.startedAt = now()
     try {
       let user = 'Begin your subtask now.'
       if (MISSIONS[mission].web && input.search) {
-        const found = await input.search(`${w.sub.goal}`.slice(0, 200), signal).catch(() => '')
+        w.searching = true
+        emit()
+        const found = await untilStopped(input.search(`${w.sub.goal}`.slice(0, 200), signal).catch(() => ''), signal)
+        w.searching = false
+        if (signal.aborted) return
         if (found) user = `Web results for your subtask (cite the URLs you use):\n\n${found}\n\nBegin your subtask now.`
       }
       const others = plan.filter((_, j) => j !== i).map((s) => `${s.role}: ${s.goal}`.slice(0, 160))
-      w.output = (await input.complete(w.model, WORKER_SYSTEM(w.sub.role, goalWithContext, w.sub, mission, others), user, signal)).trim()
+      const answer = await ask(w, w.model, WORKER_SYSTEM(w.sub.role, goalWithContext, w.sub, mission, others), user)
+      w.output = answer.text.trim()
       if (!w.output) throw new Error('empty answer')
+      if (answer.cut) w.cut = answer.cut
       if (signal.aborted) return
       w.state = 'checking'
-      emit()
       try {
-        const verdictText = await input.complete(lead, CRITIC_SYSTEM, `Overall goal: ${goal}\n\nWorker '${w.sub.role}' output to verify:\n\n${w.output.slice(0, MAX_WORKER_CHARS)}`, signal)
-        w.verdict = readVerdict(verdictText)
+        const verdict = await ask(w, lead, CRITIC_SYSTEM, `Overall goal: ${goal}\n\nWorker '${w.sub.role}' output to verify:\n\n${w.output.slice(0, MAX_WORKER_CHARS)}`)
+        w.verdict = readVerdict(verdict.text)
       } catch (e) {
         if (signal.aborted) return
         w.verdict = { score: 5, confident: [], issues: [`critic failed: ${e instanceof Error ? e.message : String(e)}`] }
@@ -270,24 +389,24 @@ export async function runSwarm(input: SwarmRunInput): Promise<SwarmProgress> {
       w.state = 'failed'
       w.error = e instanceof Error ? e.message : String(e)
     }
+    w.endedAt = now()
     emit()
   })
   if (signal.aborted) return stopped()
 
   const good = progress.workers.filter((w) => w.state === 'done')
   if (good.length === 0) {
-    progress.phase = 'failed'
     progress.notes.push('Every agent failed, so there is nothing to merge.')
-    emit()
-    return progress
+    return end('failed')
   }
 
   // 4. Merge
   progress.phase = 'merging'
-  emit()
   const bundle = good.map((w) => `### Agent: ${w.sub.role} (critic score ${w.verdict?.score ?? '?'}/10)\nCritic issues: ${w.verdict?.issues.join('; ') || 'none'}\n\n${w.output.slice(0, MAX_WORKER_CHARS)}`).join('\n\n---\n\n')
   try {
-    progress.final = (await input.complete(lead, SYNTH_SYSTEM(mission), `Overall goal: ${goalWithContext}\n\nWorker outputs with critic verdicts:\n\n${bundle}`, signal)).trim()
+    const answer = await ask(progress, lead, SYNTH_SYSTEM(mission), `Overall goal: ${goalWithContext}\n\nWorker outputs with critic verdicts:\n\n${bundle}`)
+    progress.final = answer.text.trim()
+    if (progress.final && answer.cut) progress.notes.push(CUT_NOTE[answer.cut])
   } catch (e) {
     if (signal.aborted) return stopped()
     progress.notes.push(`Merging failed (${e instanceof Error ? e.message : String(e)}), the best agent's answer is shown.`)
@@ -297,38 +416,68 @@ export async function runSwarm(input: SwarmRunInput): Promise<SwarmProgress> {
     const best = [...good].sort((a, b) => (b.verdict?.score ?? 0) - (a.verdict?.score ?? 0))[0]
     progress.final = best.output
   }
-  progress.phase = 'done'
-  emit()
-  return progress
+  return end('done')
+}
+
+/** Said under a merged answer that ended early. */
+const CUT_NOTE: Record<SwarmCut, string> = {
+  length: 'The merged answer was cut at the length limit.',
+  disconnect: 'The connection dropped while the answers were being merged, so the end may be missing.',
+}
+
+/** Said beside an agent whose own answer ended early. */
+export const AGENT_CUT_WORDS: Record<SwarmCut, string> = {
+  length: 'cut at the length limit',
+  disconnect: 'the connection dropped before its end',
+}
+
+/** How many agents are through: those that finished, and those that failed. */
+export function swarmThrough(p: SwarmProgress): { finished: number; failed: number } {
+  return {
+    finished: p.workers.filter((w) => w.state === 'done').length,
+    failed: p.workers.filter((w) => w.state === 'failed').length,
+  }
 }
 
 const STATE_MARK: Record<SwarmWorkerState, string> = {
   waiting: '○', working: '◐', checking: '◑', done: '●', failed: '✕',
 }
 
+const took = (from?: number, to?: number) => (from !== undefined && to !== undefined ? formatElapsed((to - from) / 1000) : '')
+
 /** The assistant bubble while and after a swarm runs, as markdown. */
 export function renderSwarm(p: SwarmProgress, shortName: (model: string) => string = (m) => m): string {
+  // A failed agent is through, and is not counted as one that finished.
+  const { finished, failed } = swarmThrough(p)
   const head: Record<SwarmProgress['phase'], string> = {
     planning: '🛰️ **Swarm** · planning the split…',
-    working: `🛰️ **Swarm** · ${p.workers.filter((w) => w.state === 'done' || w.state === 'failed').length}/${p.workers.length} agents finished`,
+    working: `🛰️ **Swarm** · ${finished}/${p.workers.length} agents finished${failed ? `, ${failed} failed` : ''}`,
     merging: '🛰️ **Swarm** · merging the results…',
     done: '',
     failed: '🛰️ **Swarm** · failed',
     stopped: '🛰️ **Swarm** · stopped',
   }
+  const over = p.phase === 'done' || p.phase === 'failed' || p.phase === 'stopped'
   const rows = p.workers.map((w) => {
+    // A run that is over has nobody working: an agent it left in the middle says so.
+    const cutShort = over && (w.state === 'waiting' || w.state === 'working' || w.state === 'checking')
+    const mark = cutShort ? '○' : STATE_MARK[w.state]
     const score = w.verdict ? ` · ${w.verdict.score}/10` : ''
+    const time = !cutShort && took(w.startedAt, w.endedAt) ? ` · ${took(w.startedAt, w.endedAt)}` : ''
+    const cut = w.cut ? ` · ${AGENT_CUT_WORDS[w.cut]}` : ''
     const err = w.error ? ` · ${w.error}` : ''
-    return `${STATE_MARK[w.state]} **${w.sub.role}** (${shortName(w.model)})${score}${err}: ${w.sub.goal}`
+    const left = cutShort ? (w.state === 'waiting' ? ' · not started' : ' · not finished') : ''
+    return `${mark} **${w.sub.role}** (${shortName(w.model)})${score}${time}${cut}${err}${left}: ${w.sub.goal}`
   })
   const notes = p.notes.map((n) => `> ${n}`)
   if (p.phase === 'done') {
     // The chat renders markdown without raw HTML, so no <details>: a rule
     // and a short list under the answer.
+    const total = took(p.startedAt, p.endedAt)
     const details = [
       '',
       '---',
-      '*How the swarm split the work:*',
+      total ? `*How the swarm split the work (finished in ${total}):*` : '*How the swarm split the work:*',
       '',
       ...rows.map((r) => `- ${r}`),
       ...(notes.length ? ['', ...notes] : []),

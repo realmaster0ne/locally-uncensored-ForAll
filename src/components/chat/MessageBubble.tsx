@@ -46,6 +46,8 @@ import { editableText } from '../../lib/message-edit'
 import { editKeyAction, editShortcuts, enterKeyMode } from '../../lib/enter-key'
 import { isMacOS } from '../../lib/device-kind'
 import { ForkSwitcher } from './ForkSwitcher'
+import { SwarmRunPanel } from './SwarmRunPanel'
+import { useSwarmRunStore } from '../../stores/swarmRunStore'
 
 interface Props {
   message: Message
@@ -192,6 +194,9 @@ function MessageBubbleImpl({ message, onRegenerate, onRegenerateRound, onEdit, p
   // (GH #264). isStreaming alone ends too early, Stop clears it before the run
   // has written its last text.
   const replyStillWriting = useReplyWriteStore((s) => !!s.open[message.id])
+  // A swarm is running into this reply (fork addition): its live panel stands
+  // where the text will be, and the text takes its place when the run ends.
+  const swarmRunning = useSwarmRunStore((s) => !!s.runs[message.id])
   const canEditAssistant = !isUser && !hasRealAnswerBlocks
     && !!(message.content || '').trim() && !isStreaming && !replyStillWriting
 
@@ -588,6 +593,7 @@ function MessageBubbleImpl({ message, onRegenerate, onRegenerateRound, onEdit, p
               // holding nothing but a LOOP_DONE line must not suppress the
               // fallback, or the turn renders blank.
               if (hasRealAnswerBlocks) return null
+              if (swarmRunning) return <SwarmRunPanel messageId={message.id} />
               return (
                 // `lu-caret` haengt den blinkenden Balken per CSS an den
                 // LETZTEN Block dieser Antwort (index.css). Die Klasse ist
