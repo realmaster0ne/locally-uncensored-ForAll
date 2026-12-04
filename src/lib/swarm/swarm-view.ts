@@ -5,7 +5,9 @@
 // The owner's question was whether the agents are still working or have quit.
 // So nothing here is a spinner that turns whatever happens: a light is lit
 // only while text really arrives, a line that waits says what it waits for,
-// and a call that has gone quiet says for how long.
+// and a call that has gone quiet says for how long. That holds before the
+// first word too: a request no server answers is the commonest way to hang.
+// A call the swarm sent a second time says that it is the second try.
 import { countLabel } from '../formatters'
 import { AGENT_CUT_WORDS, swarmThrough, type SwarmCall, type SwarmProgress, type SwarmWorker } from './swarm'
 
@@ -36,12 +38,18 @@ export interface SwarmLine {
   quiet?: number
   /** Whole seconds for the clock beside the line. */
   seconds?: number
+  /** The call that is open is the second one: the first brought nothing. */
+  again?: true
 }
 
 export interface SwarmAgentLine extends SwarmLine {
   role: string
+  /** The model that is asked now. */
   model: string
   goal: string
+  /** The model this agent was given first, when it brought nothing and the
+   *  second try went to another one. Named while that second try is open. */
+  silent?: string
 }
 
 export interface SwarmView {
@@ -65,14 +73,20 @@ function callLine(
   now: number,
   said: { silent: string; thinking: string; writing: string },
   counted = true,
-): Pick<SwarmLine, 'light' | 'words' | 'count' | 'quiet'> {
-  if (!call || call.beatAt === undefined) return { light: 'open', words: said.silent }
-  const since = Math.max(0, now - call.beatAt)
+): Pick<SwarmLine, 'light' | 'words' | 'count' | 'quiet' | 'again'> {
+  if (!call) return { light: 'open', words: said.silent }
+  // Silence is counted from the last piece of text, and from the moment the
+  // request went out while nothing has come at all.
+  const since = Math.max(0, now - (call.beatAt ?? call.startedAt))
+  const quiet = since >= SWARM_QUIET_MS ? Math.floor(since / 1000) : undefined
+  const again = call.again ? { again: true as const } : {}
+  if (call.beatAt === undefined) return { light: 'open', words: said.silent, quiet, ...again }
   return {
     light: since < SWARM_LIT_MS ? 'live' : 'open',
     words: call.thinking ? said.thinking : said.writing,
     count: counted ? countLabel(call.chars, 'character') : undefined,
-    quiet: since >= SWARM_QUIET_MS ? Math.floor(since / 1000) : undefined,
+    quiet,
+    ...again,
   }
 }
 
@@ -85,6 +99,7 @@ function agentLine(w: SwarmWorker, run: SwarmProgress, now: number): SwarmLine {
     const parts = ['Done']
     if (w.verdict) parts.push(`scored ${w.verdict.score} of 10`)
     if (w.cut) parts.push(AGENT_CUT_WORDS[w.cut])
+    if (w.again) parts.push('on the second try')
     return { light: 'done', words: parts.join(', '), seconds: wholeSeconds(w.startedAt, w.endedAt ?? now) }
   }
   if (w.state === 'failed') {
@@ -140,6 +155,8 @@ export function swarmView(run: SwarmProgress, now: number, shortName: (model: st
     role: w.sub.role,
     model: shortName(w.model),
     goal: w.sub.goal,
+    // Only while its own call is open: the check is another call, to the lead model.
+    ...(w.silent && w.state === 'working' ? { silent: shortName(w.silent) } : {}),
   }))
   return { head: headLine(run, agents, now), ...steps(run), agents, notes: run.notes }
 }

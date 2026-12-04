@@ -145,6 +145,45 @@ describe('the panel follows the time, not only the run', () => {
     expect(writer().textContent).toContain('1,204 characters')
   })
 
+  it('an agent whose model has not said a word says for how long nothing has come', () => {
+    showSwarmRun(ID, working())
+    render(createElement(SwarmRunPanel, { messageId: ID }))
+    const checker = () => rows()[2]
+    expect(wordsOf(checker())).toBe("Waiting for the model's first word")
+    expect(checker().textContent).toContain('nothing new for 41s')
+    act(() => { vi.advanceTimersByTime(60_000) })
+    expect(checker().textContent).toContain('nothing new for 1m 41s')
+    expect(checker().getAttribute('data-light')).toBe('open')
+  })
+
+  it('a model that is asked a second time: the line says second try, and the silence counts anew', () => {
+    const run = working()
+    run.workers[2].call = { startedAt: NOW - 3_000, chars: 0, again: true }
+    run.workers[2].startedAt = NOW - 303_000
+    showSwarmRun(ID, run)
+    render(createElement(SwarmRunPanel, { messageId: ID }))
+    const checker = () => rows()[2]
+    expect(wordsOf(checker())).toBe("Waiting for the model's first word")
+    expect(checker().textContent).toContain('second try')
+    expect(checker().textContent).not.toContain('nothing new')
+    // Its own clock runs on: that is how long the agent has been at it in all.
+    expect(checker().textContent).toContain('5m 03s')
+    act(() => { vi.advanceTimersByTime(10_000) })
+    expect(checker().textContent).toContain('nothing new for 13s')
+    // No other line says it.
+    expect(rows().filter((r) => r.textContent?.includes('second try'))).toHaveLength(1)
+  })
+
+  it('a second try that went to another model shows that model, and says which one did not answer', () => {
+    const run = working()
+    run.workers[2] = agent('Checker', 'check the numbers', { state: 'working', model: 'openai::glm-5', silent: 'openai::kimi-k2', startedAt: NOW - 303_000, call: { startedAt: NOW - 3_000, chars: 0, again: true } })
+    showSwarmRun(ID, run)
+    render(createElement(SwarmRunPanel, { messageId: ID }))
+    expect(rows()[2].textContent).toContain('glm-5')
+    expect(rows()[2].textContent).toContain('second try, kimi-k2 did not answer')
+    expect(rows()[2].textContent).not.toContain('openai::')
+  })
+
   it('new text lights it again', () => {
     showSwarmRun(ID, working())
     render(createElement(SwarmRunPanel, { messageId: ID }))
@@ -168,6 +207,14 @@ describe('the other phases', () => {
     expect(q('swarm-run-bar')?.getAttribute('aria-valuenow')).toBe('0')
   })
 
+  it('planning: a planner that is asked a second time says so in the head', () => {
+    showSwarmRun(ID, { phase: 'planning', workers: [], final: '', notes: [], startedAt: NOW - 320_000, call: { startedAt: NOW - 20_000, chars: 0, again: true } })
+    render(createElement(SwarmRunPanel, { messageId: ID }))
+    expect(q('swarm-run-head')?.textContent).toBe("Planning the split. Waiting for the model's first word")
+    expect(q('swarm-run-panel')?.textContent).toContain('second try')
+    expect(q('swarm-run-panel')?.textContent).toContain('nothing new for 20s')
+  })
+
   it('merging: every agent is through, the head counts what the merger writes', () => {
     const run = working()
     run.phase = 'merging'
@@ -182,12 +229,13 @@ describe('the other phases', () => {
 
   it('a failed agent says why, and a note of the run stands under the list', () => {
     const run = working()
-    run.workers[2] = agent('Checker', 'check the numbers', { state: 'failed', startedAt: NOW - 41_000, endedAt: NOW - 1_000, error: 'no answer came: the model went silent or the connection dropped' })
+    run.workers[2] = agent('Checker', 'check the numbers', { state: 'failed', startedAt: NOW - 601_000, endedAt: NOW - 1_000, error: 'asked twice and got no answer: the model sent nothing for 5 minutes' })
     run.notes = ['The planner did not answer with a plan that could be read, so one agent took the whole goal.']
     showSwarmRun(ID, run)
     render(createElement(SwarmRunPanel, { messageId: ID }))
     expect(rows()[2].getAttribute('data-light')).toBe('failed')
-    expect(wordsOf(rows()[2])).toBe('Failed: no answer came: the model went silent or the connection dropped')
+    expect(wordsOf(rows()[2])).toBe('Failed: asked twice and got no answer: the model sent nothing for 5 minutes')
+    expect(rows()[2].textContent).toContain('10m 00s')
     expect(q('swarm-run-panel')?.textContent).toContain('The planner did not answer with a plan that could be read')
   })
 })

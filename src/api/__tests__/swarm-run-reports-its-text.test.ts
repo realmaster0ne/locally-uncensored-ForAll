@@ -31,6 +31,7 @@ vi.mock('../providers', () => ({
 }))
 
 import { swarmComplete } from '../swarm-run'
+import { isSwarmSilence, SwarmSilence } from '../../lib/swarm/swarm'
 
 const text = (content: string): ChatStreamChunk => ({ content, done: false })
 const thought = (thinking: string): ChatStreamChunk => ({ content: '', thinking, done: false })
@@ -113,9 +114,24 @@ describe('an answer that ended early', () => {
 })
 
 describe('an empty answer has a reason', () => {
-  it('the stream went silent or dropped before a word', async () => {
+  it('the stream went silent or dropped before a word: a silence, which the swarm answers by asking again', async () => {
     chunks = [end('disconnect')]
-    await expect(ask()).rejects.toThrow('no answer came: the model went silent or the connection dropped')
+    const err = await ask().catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(SwarmSilence)
+    expect(isSwarmSilence(err)).toBe(true)
+    expect((err as Error).message).toBe('the model went silent or the connection dropped')
+  })
+
+  it('the same when only reasoning had come before the line dropped: no word of an answer was received', async () => {
+    chunks = [thought('let me see'), end('disconnect')]
+    expect(isSwarmSilence(await ask().catch((e: unknown) => e))).toBe(true)
+  })
+
+  it('no other empty answer is a silence: the model did answer, and asking again would repeat it', async () => {
+    chunks = [thought('a very long thought'), end('length')]
+    expect(isSwarmSilence(await ask().catch((e: unknown) => e))).toBe(false)
+    chunks = [text('<think>only a thought</think>'), end('stop')]
+    expect(isSwarmSilence(await ask().catch((e: unknown) => e))).toBe(false)
   })
 
   it('the whole length limit went into reasoning', async () => {

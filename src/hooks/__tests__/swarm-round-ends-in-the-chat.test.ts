@@ -253,17 +253,44 @@ describe('while a Swarm round runs, it shows that it is alive', () => {
     expect(text).toContain('> The merged answer was cut at the length limit.')
   })
 
-  it('an agent whose model sends nothing fails with the reason, and the others still merge', async () => {
+  it('an agent whose model sends nothing is asked a second time, with the next model, and that answer counts', async () => {
     const id = openSwarm()
-    // The stream closes without a word and without its end mark.
+    // The checker's model closes the stream without a word and without its end mark. The other model answers.
+    answers.work = (c) => (c.role === 'checker' && c.model === 'lead' ? { pieces: [], drop: true } : { pieces: [`the work of ${c.role}`] })
+    await withChat((c) => c.sendMessage('go'))
+
+    const text = reply(id).content
+    expect(text.startsWith('THE MERGED ANSWER')).toBe(true)
+    expect(calls.filter((c) => c.kind === 'work' && c.role === 'checker').map((c) => c.model)).toEqual(['lead', 'second'])
+    expect(text).toMatch(/● \*\*checker\*\* \(second\) · 8\/10.* · second try, lead did not answer: check the numbers/)
+    // Nobody else was asked twice.
+    expect(calls.filter((c) => c.kind === 'work')).toHaveLength(4)
+    expect(text.match(/second try/g)).toHaveLength(1)
+  })
+
+  it('an agent that gets no answer from either model fails with the reason, and the others still merge', async () => {
+    const id = openSwarm()
     answers.work = (c) => (c.role === 'checker' ? { pieces: [], drop: true } : { pieces: [`the work of ${c.role}`] })
     await withChat((c) => c.sendMessage('go'))
 
     const text = reply(id).content
     expect(text.startsWith('THE MERGED ANSWER')).toBe(true)
-    expect(text).toMatch(/✕ \*\*checker\*\* \(.*\).* · no answer came: the model went silent or the connection dropped/)
+    expect(calls.filter((c) => c.kind === 'work' && c.role === 'checker').map((c) => c.model)).toEqual(['lead', 'second'])
+    expect(text).toMatch(/✕ \*\*checker\*\* \(second\).* · asked lead, then second, and got no answer: the model went silent or the connection dropped: check the numbers/)
     expect(text).toMatch(/● \*\*scout\*\*/)
     expect(text).toMatch(/● \*\*writer\*\*/)
+  })
+
+  it('a swarm with one model asks that model again', async () => {
+    const id = openSwarm([LEAD])
+    let asked = 0
+    answers.work = (c) => (c.role === 'checker' && ++asked === 1 ? { pieces: [], drop: true } : { pieces: [`the work of ${c.role}`] })
+    await withChat((c) => c.sendMessage('go'))
+
+    const text = reply(id).content
+    expect(text.startsWith('THE MERGED ANSWER')).toBe(true)
+    expect(calls.filter((c) => c.kind === 'work' && c.role === 'checker').map((c) => c.model)).toEqual(['lead', 'lead'])
+    expect(text).toMatch(/● \*\*checker\*\* \(lead\) · 8\/10.* · second try: check the numbers/)
   })
 
   it('a planner that answers no plan is said, not hidden behind a single agent', async () => {
