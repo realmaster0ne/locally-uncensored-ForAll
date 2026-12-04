@@ -7,8 +7,9 @@
 //
 // The light is lit only while text really arrives (lib/swarm/swarm-view.ts),
 // so a still panel means a still model, and the line beside it says what it
-// waits for. Shown while the run is going; what stays afterwards is the text
-// of the reply.
+// waits for, for how long, and whether the swarm has asked the model again.
+// Shown while the run is going; what stays afterwards is the text of the
+// reply.
 import { useEffect, useState } from 'react'
 import { Check, X } from 'lucide-react'
 import { useSwarmRunStore } from '../../stores/swarmRunStore'
@@ -61,12 +62,13 @@ function wordTone(light: SwarmLight): string {
   return HINWEIS_TEXT.ruhig
 }
 
-/** What a line says after its light: the words, the count that grows, and how long nothing has come. */
-function LineWords({ line, testId }: { line: SwarmLine; testId: string }) {
+/** What a line says after its light: the words, the count that grows, that the call is a second try, and how long nothing has come. */
+function LineWords({ line, testId, silent }: { line: SwarmLine; testId: string; silent?: string }) {
   return (
     <>
       <span data-testid={testId} className={wordTone(line.light)}>{line.words}</span>
       {line.count && <span className={`lu-hud-num ${HINWEIS_TEXT.ruhig}`}>{line.count}</span>}
+      {line.again && <span className={HINWEIS_TEXT.ruhig}>{silent ? `second try, ${silent} did not answer` : 'second try'}</span>}
       {line.quiet !== undefined && <span className={HINWEIS_TEXT.ruhig}>nothing new for {formatElapsed(line.quiet)}</span>}
     </>
   )
@@ -131,7 +133,7 @@ export function SwarmRunPanel({ messageId }: { messageId: string }) {
                 </p>
                 <p className="flex flex-wrap items-baseline gap-x-2 t-micro">
                   <span className={HINWEIS_TEXT.ruhig}>{agent.model}</span>
-                  <LineWords line={agent} testId="swarm-agent-words" />
+                  <LineWords line={agent} testId="swarm-agent-words" silent={agent.silent} />
                 </p>
               </div>
               {agent.seconds !== undefined && (

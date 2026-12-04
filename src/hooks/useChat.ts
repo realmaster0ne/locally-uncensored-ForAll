@@ -73,7 +73,7 @@ import { runSwarm } from '../lib/swarm/swarm'
 import { swarmBubble, SWARM_STARTING, SWARM_STOPPED_IN_QUEUE } from '../lib/swarm/swarm-bubble'
 import { swarmStatusWord } from '../lib/swarm/swarm-view'
 import { showSwarmRun } from '../stores/swarmRunStore'
-import { swarmComplete, swarmSearch } from '../api/swarm-run'
+import { swarmComplete, swarmQuietMs, swarmSearch } from '../api/swarm-run'
 import { displayModelName } from '../api/providers/model-name'
 import { isGroupChat, availableGroupMembers, groupSystemPrompt, groupHistory, groupSpeakers, stripImpersonatedSpeakers, hasGroupHistory, soloSpeakers, soloTurnAuthorFields, soloHistoryTag, SOLO_HISTORY_LINE } from "../lib/group-chat"
 import { explainSendRefusal } from "../lib/template-refusal"
@@ -936,6 +936,9 @@ export function useChat() {
             // One local engine serves the local agents; two at once keeps it
             // busy without starving the context. Clouds take more.
             concurrency: anyLocal ? 2 : 4,
+            // A call that brings nothing is called off and sent once more.
+            quietMs: swarmQuietMs,
+            name: displayModelName,
             onProgress: bubble.onProgress,
             onBeat: bubble.onBeat,
           }))

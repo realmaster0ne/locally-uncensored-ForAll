@@ -6,13 +6,52 @@
 //
 // While a call streams it reports how much text has come (`watch.onText`),
 // and at its end whether the answer was cut short (`watch.onCut`).
+//
+// `swarmQuietMs` is how long such a call may bring nothing before the swarm
+// calls it off and sends it once more (lib/swarm/swarm.ts).
 
 import { getProviderForModel } from './providers'
+import { getProviderIdFromModel } from './providers/model-name'
+import { STREAM_FIRST_CHUNK_TIMEOUT_MS } from './stream-idle'
 import { settleThinking } from '../lib/thinking-stripper'
 import { runWebSearch } from '../lib/search-keys'
-import type { SwarmComplete, SwarmSearch } from '../lib/swarm/swarm'
+import { chatFirstReplyMs } from '../lib/chat-reply-timeout'
+import { sendsToALanBackend } from '../lib/lan-openai-slot'
+import { useSettingsStore } from '../stores/settingsStore'
+import { SwarmSilence, type SwarmComplete, type SwarmSearch } from '../lib/swarm/swarm'
 
 const SWARM_MAX_TOKENS = 4096
+
+/**
+ * How far the swarm's own limit lies behind the backend's on a machine of
+ * the owner's. There the transport ends a first reply that does not come
+ * (Chat Reply Timeout, api/backend.ts) and says so in its own words, and that
+ * answer is final: the window has been waited once. The swarm's limit is the
+ * net under it, so it must not fire first and ask again.
+ */
+export const SWARM_OWN_BACKEND_GRACE_MS = 15_000
+
+/**
+ * How long one swarm call to this model may bring nothing.
+ *
+ * A model on this machine or in the LAN (Ollama, the built-in engine, LM
+ * Studio) loads only when the request arrives and may read a long prompt for
+ * minutes, so it follows Chat Reply Timeout from Settings, and Off there
+ * means no limit here either.
+ *
+ * Every other model gets the five minutes the stream reader allows a first
+ * chunk (api/stream-idle.ts). The reader only starts counting once the
+ * response has begun, and it counts bytes: a request sent straight to a
+ * cloud address that never gets its first line back had no limit at all, and
+ * neither had a stream of keep-alive bytes without text.
+ */
+export function swarmQuietMs(model: string): number {
+  const provider = getProviderIdFromModel(model)
+  const ownBackend = provider === 'ollama' || sendsToALanBackend(provider, model)
+  if (!ownBackend) return STREAM_FIRST_CHUNK_TIMEOUT_MS
+  const firstReply = chatFirstReplyMs(useSettingsStore.getState().settings)
+  return firstReply > 0 ? firstReply + SWARM_OWN_BACKEND_GRACE_MS : 0
+}
 
 export const swarmComplete: SwarmComplete = async (model, system, user, signal, watch) => {
   const { provider, modelId } = getProviderForModel(model)
@@ -45,7 +84,9 @@ export const swarmComplete: SwarmComplete = async (model, system, user, signal, 
     // (api/stream-idle.ts), and a model that reasons can spend its whole
     // budget before the first word of an answer. Both came back as an empty
     // text, which the swarm showed as "empty answer" and nothing else.
-    if (cut === 'disconnect') throw new Error('no answer came: the model went silent or the connection dropped')
+    // No word of an answer came over this line, so the swarm sends the call
+    // again.
+    if (cut === 'disconnect') throw new SwarmSilence('the model went silent or the connection dropped')
     if (cut === 'length') throw new Error('the model used its whole length limit for reasoning and wrote no answer')
     if (seen > 0) throw new Error('the model wrote its reasoning and no answer')
     return ''

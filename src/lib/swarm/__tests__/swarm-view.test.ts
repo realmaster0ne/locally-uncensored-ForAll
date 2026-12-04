@@ -40,7 +40,42 @@ describe('the line of one agent', () => {
     const line = lineOf({ state: 'working', startedAt: NOW - 41_000, call: { startedAt: NOW - 41_000, chars: 0 } })
     expect(line).toMatchObject({ light: 'open', words: "Waiting for the model's first word", seconds: 41 })
     expect(line.count).toBeUndefined()
-    expect(line.quiet).toBeUndefined()
+  })
+
+  it('a model that has not said a word says for how long too, counted from when its request went out', () => {
+    // The agent searched the web first, so its own clock is older than its call.
+    const at = (ago: number) => lineOf({ state: 'working', startedAt: NOW - 200_000, call: { startedAt: NOW - ago, chars: 0 } })
+    expect(at(SWARM_QUIET_MS - 1).quiet).toBeUndefined()
+    expect(at(SWARM_QUIET_MS)).toMatchObject({ light: 'open', words: "Waiting for the model's first word", quiet: 10 })
+    expect(at(131_500).quiet).toBe(131)
+    expect(at(131_500).count).toBeUndefined()
+  })
+
+  it('a second call for the same step says that it is the second try, before its first word and while it writes', () => {
+    const waiting = lineOf({ state: 'working', startedAt: NOW - 312_000, call: { startedAt: NOW - 12_000, chars: 0, again: true } })
+    expect(waiting).toMatchObject({ light: 'open', words: "Waiting for the model's first word", again: true, quiet: 12, seconds: 312 })
+    const writing = lineOf({ state: 'working', startedAt: NOW - 330_000, call: { startedAt: NOW - 30_000, chars: 90, thinking: false, beatAt: NOW - 100, again: true } })
+    expect(writing).toMatchObject({ light: 'live', words: 'Writing', count: '90 characters', again: true })
+    // A first call says nothing of the kind.
+    expect(lineOf({ state: 'working', startedAt: NOW - 5_000, call: { startedAt: NOW - 5_000, chars: 0 } }).again).toBeUndefined()
+  })
+
+  it('a second try that went to another model names the one that did not answer, as the chat names it', () => {
+    const view = swarmView(run({ workers: [agent({ state: 'working', model: 'openai::glm', silent: 'openai::kimi', startedAt: NOW - 305_000, call: { startedAt: NOW - 5_000, chars: 0, again: true } })] }), NOW, (m) => m.replace('openai::', ''))
+    expect(view.agents[0]).toMatchObject({ model: 'glm', silent: 'kimi', again: true })
+    // An agent whose model answered names nobody.
+    expect('silent' in lineOf({ state: 'working' })).toBe(false)
+  })
+
+  it('names that model only while the agent writes: its check is another call, and a second try there is not about it', () => {
+    const checking = swarmView(run({ workers: [agent({ state: 'checking', model: 'openai::glm', silent: 'openai::kimi', again: true, output: 'the work', startedAt: NOW - 400_000, call: { startedAt: NOW - 5_000, chars: 0, again: true } })] }), NOW, (m) => m.replace('openai::', ''))
+    expect(checking.agents[0]).toMatchObject({ model: 'glm', words: 'Answer written, being checked', again: true })
+    expect('silent' in checking.agents[0]).toBe(false)
+  })
+
+  it('a check that had to be asked for twice says so while it is open', () => {
+    const line = lineOf({ state: 'checking', startedAt: NOW - 400_000, output: 'x', call: { startedAt: NOW - 20_000, chars: 0, again: true } })
+    expect(line).toMatchObject({ light: 'open', words: 'Answer written, being checked', again: true, quiet: 20 })
   })
 
   it('text arrived just now: the light is lit and the count stands beside the word', () => {
@@ -91,6 +126,8 @@ describe('the line of one agent', () => {
     expect(lineOf(done)).toMatchObject({ light: 'done', words: 'Done, scored 8 of 10', seconds: 104 })
     expect(swarmView(run({ workers: [agent(done)] }), NOW + 60_000).agents[0].seconds).toBe(104)
     expect(lineOf({ ...done, cut: 'length' }).words).toBe('Done, scored 8 of 10, cut at the length limit')
+    // An answer that took a second call keeps that on its line.
+    expect(lineOf({ ...done, again: true }).words).toBe('Done, scored 8 of 10, on the second try')
   })
 
   it('failed: the reason is on the line', () => {
@@ -115,6 +152,14 @@ describe('the head of the panel', () => {
     expect(waiting.head).toMatchObject({ light: 'open', words: "Planning the split. Waiting for the model's first word" })
     const writing = swarmView(run({ phase: 'planning', call: { startedAt: NOW - 8_000, chars: 312, beatAt: NOW - 50 } }), NOW)
     expect(writing.head).toMatchObject({ light: 'live', words: 'Planning the split', count: '312 characters' })
+  })
+
+  it('planning and merging: a planner or a merger that says nothing says for how long, and when it is asked a second time', () => {
+    const silent = swarmView(run({ phase: 'planning', call: { startedAt: NOW - 95_000, chars: 0 } }), NOW)
+    expect(silent.head).toMatchObject({ light: 'open', words: "Planning the split. Waiting for the model's first word", quiet: 95 })
+    expect(silent.head.again).toBeUndefined()
+    const again = swarmView(run({ phase: 'merging', workers: [agent({ state: 'done' })], call: { startedAt: NOW - 15_000, chars: 0, again: true } }), NOW)
+    expect(again.head).toMatchObject({ light: 'open', words: "Merging the answers. Waiting for the model's first word", quiet: 15, again: true })
   })
 
   it('working: how many agents are through, lit while any agent gets text', () => {

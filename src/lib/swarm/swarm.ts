@@ -17,8 +17,15 @@
 // life (SwarmCall: when it went out, how much text has come, when the last
 // piece came), every agent its times, and `onBeat` tells the caller that text
 // arrived. The owner could not tell a swarm that works from one that quit.
+//
+// And a run does not wait for good. A call that brings nothing for its limit
+// (`quietMs`) is called off and sent once more, to the next of the swarm's
+// models where it has more than one; if that one is silent as well the step
+// fails with the reason and the run goes on. Before, one request that a server
+// held open without a word held its agent, and so the round, until Stop.
 
 import { formatElapsed } from '../format-elapsed'
+import { countLabel } from '../formatters'
 
 export type SwarmMission = 'general' | 'research' | 'scan' | 'code' | 'build'
 
@@ -137,6 +144,8 @@ export interface SwarmCall {
   thinking?: boolean
   /** When text last arrived. Absent until the first piece. */
   beatAt?: number
+  /** The second call for the same step: the first one brought nothing. */
+  again?: true
 }
 
 export interface SwarmWorker {
@@ -155,6 +164,11 @@ export interface SwarmWorker {
   call?: SwarmCall
   /** Its answer ended early and is kept as far as it came. */
   cut?: SwarmCut
+  /** Its answer came from a second call: the first one brought nothing. */
+  again?: true
+  /** The model it was given first, when that one brought nothing and the
+   *  second call went to another. `model` is then the one asked second. */
+  silent?: string
 }
 
 export interface SwarmProgress {
@@ -177,8 +191,38 @@ export interface SwarmCallWatch {
   onCut?: (why: SwarmCut) => void
 }
 
-/** One model call: system + user in, plain answer text out. */
+/** One model call: system + user in, plain answer text out. It fails with a
+ *  SwarmSilence when the line gave nothing at all, which is the one failure
+ *  the swarm answers by sending the call again. */
 export type SwarmComplete = (model: string, system: string, user: string, signal: AbortSignal, watch?: SwarmCallWatch) => Promise<string>
+
+/** How often a call is sent at most: once, and once more after silence. */
+export const SWARM_TRIES = 2
+
+/**
+ * A call that brought nothing: not a word within its limit, or a line that
+ * dropped before the first one. A second call can cure that, and nothing was
+ * received that it would repeat. Every other failure is the server's answer
+ * to the request and stays one.
+ */
+export class SwarmSilence extends Error {
+  readonly code = 'swarm_silence'
+
+  constructor(message: string) {
+    super(message)
+    this.name = 'SwarmSilence'
+  }
+}
+
+export function isSwarmSilence(err: unknown): err is SwarmSilence {
+  return !!err && typeof err === 'object' && (err as { code?: unknown }).code === 'swarm_silence'
+}
+
+/** "45 seconds", "5 minutes": a limit as it is said in a sentence. */
+function spanWords(ms: number): string {
+  const seconds = Math.round(ms / 1000)
+  return seconds < 90 ? countLabel(seconds, 'second') : countLabel(Math.round(seconds / 60), 'minute')
+}
 /** Web search for one query; resolves to a short text block, or '' when none. */
 export type SwarmSearch = (query: string, signal: AbortSignal) => Promise<string>
 
@@ -200,6 +244,12 @@ export interface SwarmRunInput {
    *  hands over a way to look instead of a copy: the receiver decides how
    *  often it does. */
   onBeat?: (take: () => SwarmProgress) => void
+  /** How long one call to this model may bring nothing, in ms: no word of an
+   *  answer and no reasoning. Then it is called off and sent once more. 0, or
+   *  left out: the call may take as long as it stays open. */
+  quietMs?: (model: string) => number
+  /** How a model is called in a sentence. Left out: by its id. */
+  name?: (model: string) => string
   /** The clock. Tests pass their own. */
   now?: () => number
 }
@@ -309,26 +359,107 @@ export async function runSwarm(input: SwarmRunInput): Promise<SwarmProgress> {
   const stopped = () => end('stopped')
   const goalWithContext = input.context ? `${input.context}\n\nCurrent request: ${goal}` : goal
 
+  /**
+   * One sending of a call. It ends with the answer, with the run's stop, or
+   * with the silence that calls it off, whichever comes first. A request that
+   * cannot be called off is left behind: neither the stop nor the limit waits
+   * for it.
+   */
+  const send = (call: SwarmCall, model: string, system: string, user: string, limit: number) =>
+    new Promise<{ text: string; cut?: SwarmCut }>((resolve, reject) => {
+      // The call's own switch: the limit ends this one request and not the run.
+      const own = new AbortController()
+      let over = false
+      let heard = now()
+      let cut: SwarmCut | undefined
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const end = (settle: () => void) => {
+        if (over) return
+        over = true
+        if (timer !== undefined) clearTimeout(timer)
+        signal.removeEventListener('abort', stop)
+        settle()
+      }
+      const stop = () => {
+        own.abort()
+        end(() => reject(new Error('stopped')))
+      }
+      const listen = () => {
+        const left = limit - (now() - heard)
+        if (left > 0) {
+          timer = setTimeout(listen, left)
+          return
+        }
+        own.abort()
+        end(() => reject(new SwarmSilence(`the model sent nothing for ${spanWords(limit)}`)))
+      }
+      if (signal.aborted) {
+        stop()
+        return
+      }
+      signal.addEventListener('abort', stop, { once: true })
+      if (limit > 0) timer = setTimeout(listen, limit)
+      let answer: Promise<string>
+      try {
+        answer = input.complete(model, system, user, own.signal, {
+          onText: (chars, thinking) => {
+            // Text of a call that is over counts for nothing: it was called off.
+            if (over) return
+            call.chars = chars
+            call.thinking = thinking
+            call.beatAt = heard = now()
+            input.onBeat?.(take)
+          },
+          onCut: (why) => { cut = why },
+        })
+      } catch (e) {
+        end(() => reject(e))
+        return
+      }
+      answer.then(
+        (text) => end(() => resolve({ text, cut })),
+        (e) => end(() => reject(e)),
+      )
+    })
+
+  /** Where a call goes when its model brought nothing: to the next of the
+   *  swarm's models. A server that has said nothing for minutes rarely answers
+   *  the next request either, and another model has no part in that. */
+  const nextModel = (model: string): string =>
+    models.length > 1 ? models[(models.indexOf(model) + 1) % models.length] : model
+  const name = input.name ?? ((model: string) => model)
+
   /** One model call. Its sign of life sits on `holder.call` for as long as
-   *  the call is open, and the state goes out as it opens. */
-  const ask = async (holder: { call?: SwarmCall }, model: string, system: string, user: string): Promise<{ text: string; cut?: SwarmCut }> => {
-    const call: SwarmCall = { startedAt: now(), chars: 0 }
-    holder.call = call
-    emit()
-    let cut: SwarmCut | undefined
-    try {
-      const text = await input.complete(model, system, user, signal, {
-        onText: (chars, thinking) => {
-          call.chars = chars
-          call.thinking = thinking
-          call.beatAt = now()
-          input.onBeat?.(take)
-        },
-        onCut: (why) => { cut = why },
-      })
-      return { text, cut }
-    } finally {
-      if (holder.call === call) holder.call = undefined
+   *  the call is open, and the state goes out as it opens. A call that brought
+   *  nothing is sent once more, with a new sign of life that says so; `moved`
+   *  hears when that second call goes to another model. */
+  const ask = async (
+    holder: { call?: SwarmCall },
+    model: string,
+    system: string,
+    user: string,
+    moved?: (to: string) => void,
+  ): Promise<{ text: string; cut?: SwarmCut; again: boolean }> => {
+    let asked = model
+    for (let nth = 1; ; nth++) {
+      const limit = Math.max(0, input.quietMs?.(asked) ?? 0)
+      const call: SwarmCall = nth > 1 ? { startedAt: now(), chars: 0, again: true } : { startedAt: now(), chars: 0 }
+      holder.call = call
+      emit()
+      try {
+        return { ...(await send(call, asked, system, user, limit)), again: nth > 1 }
+      } catch (e) {
+        if (signal.aborted || !isSwarmSilence(e)) throw e
+        if (nth >= SWARM_TRIES) {
+          throw new Error(asked === model
+            ? `asked twice and got no answer: ${e.message}`
+            : `asked ${name(model)}, then ${name(asked)}, and got no answer: ${e.message}`)
+        }
+        asked = nextModel(asked)
+        if (asked !== model) moved?.(asked)
+      } finally {
+        if (holder.call === call) holder.call = undefined
+      }
     }
   }
 
@@ -370,10 +501,14 @@ export async function runSwarm(input: SwarmRunInput): Promise<SwarmProgress> {
         if (found) user = `Web results for your subtask (cite the URLs you use):\n\n${found}\n\nBegin your subtask now.`
       }
       const others = plan.filter((_, j) => j !== i).map((s) => `${s.role}: ${s.goal}`.slice(0, 160))
-      const answer = await ask(w, w.model, WORKER_SYSTEM(w.sub.role, goalWithContext, w.sub, mission, others), user)
+      const answer = await ask(w, w.model, WORKER_SYSTEM(w.sub.role, goalWithContext, w.sub, mission, others), user, (to) => {
+        w.silent = w.model
+        w.model = to
+      })
       w.output = answer.text.trim()
       if (!w.output) throw new Error('empty answer')
       if (answer.cut) w.cut = answer.cut
+      if (answer.again) w.again = true
       if (signal.aborted) return
       w.state = 'checking'
       try {
@@ -465,9 +600,10 @@ export function renderSwarm(p: SwarmProgress, shortName: (model: string) => stri
     const score = w.verdict ? ` · ${w.verdict.score}/10` : ''
     const time = !cutShort && took(w.startedAt, w.endedAt) ? ` · ${took(w.startedAt, w.endedAt)}` : ''
     const cut = w.cut ? ` · ${AGENT_CUT_WORDS[w.cut]}` : ''
+    const again = w.again && w.state === 'done' ? ` · second try${w.silent ? `, ${shortName(w.silent)} did not answer` : ''}` : ''
     const err = w.error ? ` · ${w.error}` : ''
     const left = cutShort ? (w.state === 'waiting' ? ' · not started' : ' · not finished') : ''
-    return `${mark} **${w.sub.role}** (${shortName(w.model)})${score}${time}${cut}${err}${left}: ${w.sub.goal}`
+    return `${mark} **${w.sub.role}** (${shortName(w.model)})${score}${time}${cut}${again}${err}${left}: ${w.sub.goal}`
   })
   const notes = p.notes.map((n) => `> ${n}`)
   if (p.phase === 'done') {
