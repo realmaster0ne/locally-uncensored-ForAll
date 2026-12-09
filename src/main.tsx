@@ -103,6 +103,11 @@ async function treeForThisWindow(): Promise<ReactNode> {
     const { seedReaSkills } = await import('./lib/plugins/rea-skills')
     seedReaSkills()
   } catch { /* skills are optional */ }
+  // Fork addition: the bundled Ponytail skills, once per bundle.
+  try {
+    const { seedPonytailSkills } = await import('./lib/plugins/ponytail-skills')
+    seedPonytailSkills()
+  } catch { /* skills are optional */ }
   // Fork addition: dated memory backups while the app runs.
   try {
     const { startMemorySnapshots } = await import('./lib/memory-snapshots')
