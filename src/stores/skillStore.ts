@@ -41,7 +41,12 @@ export function normaliseSkillName(raw: string): string {
 export function parseSkillMd(text: string): { name: string; description: string; body: string } | null {
   const m = text.replace(/^\uFEFF/, '').match(/^---\s*\n([\s\S]*?)\n---\s*\n?([\s\S]*)$/)
   if (!m) return null
-  const field = (k: string) => m[1].match(new RegExp(`^${k}:\\s*(.+)$`, 'mi'))?.[1].trim().replace(/^["']|["']$/g, '') ?? ''
+  const field = (k: string) => {
+    // A YAML block value (`description: >` and its indented lines, as Ponytail's skills write it) is read as one line.
+    const block = m[1].match(new RegExp(`^${k}:[ \\t]*[>|][+-]?[ \\t]*\\n((?:[ \\t]+.*(?:\\n|$))+)`, 'mi'))
+    if (block) return block[1].split('\n').map((l) => l.trim()).filter(Boolean).join(' ')
+    return m[1].match(new RegExp(`^${k}:\\s*(.+)$`, 'mi'))?.[1].trim().replace(/^["']|["']$/g, '') ?? ''
+  }
   const name = normaliseSkillName(field('name'))
   const description = field('description')
   const body = m[2].trim()
@@ -62,6 +67,8 @@ interface SkillState {
    *  rea-skills). Kept here, so the mark travels with the skills it is about
    *  through a backup and a restore. */
   reaBundle?: string
+  /** Fork addition: the same mark for the bundled Ponytail skills (lib/plugins/ponytail-skills). */
+  ponytailBundle?: string
   /** Settings and the bench. `status: 'proposed'` (default for agent and import) lands in proposals. */
   addSkill: (input: SkillInput) => string | null
   approveProposal: (name: string) => boolean
